@@ -706,15 +706,19 @@ const styles = StyleSheet.create({
   },
   amountGroup: {
     flexDirection: 'row',
-    gap: 6,
+    gap: 10,
   },
   amtPill: {
+    minHeight: 44,
+    minWidth: 48,
     backgroundColor: '#FFFFFF',
     borderRadius: RADIUS.pill,
-    paddingHorizontal: 11,
-    paddingVertical: 6,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderWidth: 1,
     borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   amtPillActive: {
     backgroundColor: COLORS.textPrimary,
@@ -730,8 +734,8 @@ const styles = StyleSheet.create({
   },
   ctaRow: {
     flexDirection: 'row',
-    gap: 10,
-    marginTop: 4,
+    gap: 12,
+    marginTop: 6,
   },
   primaryCta: {
     flex: 1.55,

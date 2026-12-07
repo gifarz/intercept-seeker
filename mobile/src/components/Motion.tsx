@@ -1,17 +1,41 @@
 import * as Haptics from 'expo-haptics';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  AccessibilityInfo,
   Animated,
   Easing,
   Pressable,
   type PressableProps,
   type StyleProp,
+  StyleSheet,
+  View,
   type ViewStyle,
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { COLORS } from '../theme';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
+export function useReduceMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((val) => {
+        if (mounted) setReduced(val);
+      })
+      .catch(() => {});
+
+    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduced);
+    return () => {
+      mounted = false;
+      sub.remove();
+    };
+  }, []);
+
+  return reduced;
+}
 
 interface SpringPressableProps extends Omit<PressableProps, 'style'> {
   style?: StyleProp<ViewStyle>;
@@ -31,24 +55,29 @@ export function SpringPressable({
   ...rest
 }: SpringPressableProps) {
   const scale = useRef(new Animated.Value(1)).current;
+  const reduceMotion = useReduceMotion();
 
   const handlePressIn: PressableProps['onPressIn'] = (e) => {
-    Animated.spring(scale, {
-      toValue: scaleTo,
-      useNativeDriver: true,
-      speed: 42,
-      bounciness: 4,
-    }).start();
+    if (!reduceMotion) {
+      Animated.spring(scale, {
+        toValue: scaleTo,
+        useNativeDriver: true,
+        speed: 42,
+        bounciness: 4,
+      }).start();
+    }
     onPressIn?.(e);
   };
 
   const handlePressOut: PressableProps['onPressOut'] = (e) => {
-    Animated.spring(scale, {
-      toValue: 1,
-      useNativeDriver: true,
-      speed: 28,
-      bounciness: 8,
-    }).start();
+    if (!reduceMotion) {
+      Animated.spring(scale, {
+        toValue: 1,
+        useNativeDriver: true,
+        speed: 28,
+        bounciness: 8,
+      }).start();
+    }
     onPressOut?.(e);
   };
 
@@ -62,7 +91,7 @@ export function SpringPressable({
   return (
     <AnimatedPressable
       {...rest}
-      style={[style, { transform: [{ scale }] }]}
+      style={[style, !reduceMotion && { transform: [{ scale }] }]}
       onPressIn={handlePressIn}
       onPressOut={handlePressOut}
       onPress={handlePress}
@@ -85,10 +114,16 @@ export function FadeSlideIn({
   style,
   children,
 }: FadeSlideInProps) {
-  const opacity = useRef(new Animated.Value(0)).current;
-  const translateY = useRef(new Animated.Value(distance)).current;
+  const reduceMotion = useReduceMotion();
+  const opacity = useRef(new Animated.Value(reduceMotion ? 1 : 0)).current;
+  const translateY = useRef(new Animated.Value(reduceMotion ? 0 : distance)).current;
 
   useEffect(() => {
+    if (reduceMotion) {
+      opacity.setValue(1);
+      translateY.setValue(0);
+      return;
+    }
     const anim = Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
@@ -107,7 +142,7 @@ export function FadeSlideIn({
     ]);
     anim.start();
     return () => anim.stop();
-  }, [delay, opacity, translateY]);
+  }, [delay, opacity, reduceMotion, translateY]);
 
   return (
     <Animated.View style={[style, { opacity, transform: [{ translateY }] }]}>
@@ -131,9 +166,14 @@ export function BreathingOrb({
   scanning = false,
   mood = 'calm',
 }: BreathingOrbProps) {
+  const reduceMotion = useReduceMotion();
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    if (reduceMotion) {
+      pulse.setValue(0.5);
+      return;
+    }
     const duration = scanning ? 850 : 2100;
     const loop = Animated.loop(
       Animated.sequence([
@@ -153,7 +193,7 @@ export function BreathingOrb({
     );
     loop.start();
     return () => loop.stop();
-  }, [pulse, scanning]);
+  }, [pulse, reduceMotion, scanning]);
 
   const outerScale = pulse.interpolate({
     inputRange: [0, 1],
@@ -274,3 +314,134 @@ export function ScoreRing({ score, color, trackColor, size = 68 }: ScoreRingProp
     </Svg>
   );
 }
+
+function SkeletonBlock({ style }: { style?: StyleProp<ViewStyle> }) {
+  const reduceMotion = useReduceMotion();
+  const shimmer = useRef(new Animated.Value(0.45)).current;
+
+  useEffect(() => {
+    if (reduceMotion) return;
+    const loop = Animated.loop(
+      Animated.sequence([
+        Animated.timing(shimmer, {
+          toValue: 0.9,
+          duration: 750,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+        Animated.timing(shimmer, {
+          toValue: 0.45,
+          duration: 750,
+          easing: Easing.inOut(Easing.ease),
+          useNativeDriver: true,
+        }),
+      ])
+    );
+    loop.start();
+    return () => loop.stop();
+  }, [reduceMotion, shimmer]);
+
+  return (
+    <Animated.View
+      style={[
+        { backgroundColor: '#EAE1D5', borderRadius: RADIUS.sm, opacity: shimmer },
+        style,
+      ]}
+    />
+  );
+}
+
+export function TriageSkeleton() {
+  return (
+    <View style={skelStyles.stack}>
+      <View style={skelStyles.card}>
+        <View style={skelStyles.rowBetween}>
+          <SkeletonBlock style={{ width: 96, height: 24, borderRadius: RADIUS.pill }} />
+          <SkeletonBlock style={{ width: 140, height: 24, borderRadius: RADIUS.pill }} />
+        </View>
+        <View style={skelStyles.rowBetween}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+            <SkeletonBlock style={{ width: 46, height: 46, borderRadius: 23 }} />
+            <View style={{ gap: 8 }}>
+              <SkeletonBlock style={{ width: 110, height: 22 }} />
+              <SkeletonBlock style={{ width: 140, height: 14 }} />
+            </View>
+          </View>
+          <SkeletonBlock style={{ width: 72, height: 72, borderRadius: 36 }} />
+        </View>
+        <SkeletonBlock style={{ width: '100%', height: 84, borderRadius: RADIUS.md }} />
+      </View>
+
+      <View style={skelStyles.grid}>
+        {[0, 1, 2, 3].map((i) => (
+          <View key={i} style={skelStyles.tile}>
+            <SkeletonBlock style={{ width: 80, height: 12 }} />
+            <SkeletonBlock style={{ width: 96, height: 22 }} />
+            <SkeletonBlock style={{ width: 70, height: 11 }} />
+          </View>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+export function RadarSkeleton() {
+  return (
+    <View style={skelStyles.stack}>
+      {[0, 1, 2, 3, 4].map((i) => (
+        <View key={i} style={skelStyles.poolRow}>
+          <SkeletonBlock style={{ width: 44, height: 44, borderRadius: 22 }} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <SkeletonBlock style={{ width: '52%', height: 16 }} />
+            <SkeletonBlock style={{ width: '76%', height: 12 }} />
+          </View>
+          <SkeletonBlock style={{ width: 58, height: 26, borderRadius: RADIUS.pill }} />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+const skelStyles = StyleSheet.create({
+  stack: {
+    gap: 12,
+  },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 16,
+    ...SHADOWS.card,
+  },
+  rowBetween: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  grid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  tile: {
+    width: '48%',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.lg,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 8,
+  },
+  poolRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
+    padding: 16,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+});

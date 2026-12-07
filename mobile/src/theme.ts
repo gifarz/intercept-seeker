@@ -7,10 +7,10 @@ export const COLORS = {
   border: '#ECE3D7',
   borderStrong: '#DFD3C3',
 
-  // Warm charcoal ink hierarchy
-  textPrimary: '#262321',
-  textSecondary: '#6A635D',
-  textMuted: '#999088',
+  // Warm charcoal ink hierarchy (WCAG AA contrast on cream canvas)
+  textPrimary: '#221F1D',
+  textSecondary: '#544E49',
+  textMuted: '#6E665F',
   textInverse: '#FFFFFF',
 
   // Signature organic accents

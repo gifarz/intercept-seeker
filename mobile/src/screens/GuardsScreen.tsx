@@ -321,14 +321,16 @@ const styles = StyleSheet.create({
   },
   btnRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 12,
   },
   openBtn: {
     flex: 1,
+    minHeight: 46,
     backgroundColor: COLORS.tangerine,
     borderRadius: RADIUS.pill,
-    paddingVertical: 11,
+    paddingVertical: 12,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   openBtnText: {
     color: '#FFFFFF',
@@ -337,10 +339,12 @@ const styles = StyleSheet.create({
   },
   simBtn: {
     flex: 1,
+    minHeight: 46,
     backgroundColor: COLORS.surfaceSoft,
     borderRadius: RADIUS.pill,
-    paddingVertical: 11,
+    paddingVertical: 12,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   simBtnText: {
     color: COLORS.textPrimary,
@@ -348,10 +352,12 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   delBtn: {
-    paddingHorizontal: 14,
+    minHeight: 46,
+    paddingHorizontal: 16,
     borderRadius: RADIUS.pill,
     backgroundColor: COLORS.dangerBg,
     justifyContent: 'center',
+    alignItems: 'center',
   },
   delBtnText: {
     color: COLORS.danger,

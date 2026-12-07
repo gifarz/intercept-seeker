@@ -10,7 +10,12 @@ import {
   View,
 } from 'react-native';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
-import { BreathingOrb, FadeSlideIn, SpringPressable } from '../components/Motion';
+import {
+  BreathingOrb,
+  FadeSlideIn,
+  SpringPressable,
+  TriageSkeleton,
+} from '../components/Motion';
 import { TokenAvatar } from '../components/TokenAvatar';
 import { TriageHudCard } from '../components/TriageHudCard';
 import { QUICK_PRESETS } from '../config';
@@ -164,22 +169,10 @@ export function InterceptScreen({
         </View>
       </FadeSlideIn>
 
-      {/* Calm Breathing Loading State */}
+      {/* Content-Matched Triage Skeleton Loader */}
       {loading ? (
         <FadeSlideIn delay={0}>
-          <View style={styles.loadingCard}>
-            <BreathingOrb
-              size={84}
-              color={COLORS.tangerine}
-              ringColor="#FFE0C2"
-              scanning
-              mood="calm"
-            />
-            <Text style={styles.loadingTitle}>Taking a calm look…</Text>
-            <Text style={styles.loadingSub}>
-              Checking CoinGecko Clone Shield, pool exit depth, top holders & 5m OHLCV
-            </Text>
-          </View>
+          <TriageSkeleton />
         </FadeSlideIn>
       ) : null}
 
@@ -368,16 +361,17 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   presetRow: {
-    gap: 8,
-    paddingTop: 2,
+    gap: 12,
+    paddingTop: 4,
   },
   presetChip: {
+    minHeight: 44,
     borderRadius: RADIUS.pill,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 10,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
+    gap: 8,
   },
   presetLabel: {
     fontSize: 13,

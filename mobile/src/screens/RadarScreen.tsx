@@ -9,7 +9,12 @@ import {
 } from 'react-native';
 import { fetchRadarPools } from '../api/client';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
-import { BreathingOrb, FadeSlideIn, SpringPressable } from '../components/Motion';
+import {
+  BreathingOrb,
+  FadeSlideIn,
+  RadarSkeleton,
+  SpringPressable,
+} from '../components/Motion';
 import { TokenAvatar } from '../components/TokenAvatar';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type { PoolSummary, RadarRecipeId, RadarResponse } from '../types';
@@ -107,10 +112,7 @@ export function RadarScreen({ onSelectToken }: Props) {
       </View>
 
       {loading ? (
-        <View style={styles.loadingCard}>
-          <BreathingOrb size={72} color={COLORS.geckoLime} ringColor={COLORS.geckoSoft} scanning />
-          <Text style={styles.loadingTitle}>Scanning Solana pools…</Text>
-        </View>
+        <RadarSkeleton />
       ) : error ? (
         <View style={styles.loadingCard}>
           <Text style={styles.errorText}>{error}</Text>
@@ -192,16 +194,18 @@ const styles = StyleSheet.create({
   },
   tabsRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 12,
   },
   recipePill: {
     flex: 1,
-    paddingVertical: 11,
+    minHeight: 46,
+    paddingVertical: 12,
     borderRadius: RADIUS.pill,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     alignItems: 'center',
+    justifyContent: 'center',
   },
   recipeText: {
     color: COLORS.textSecondary,
