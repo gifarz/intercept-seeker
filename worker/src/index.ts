@@ -1,0 +1,183 @@
+import { CoinGeckoOnchainClient } from './coingecko';
+import { buildJupiterSwapTx, getJupiterQuote } from './jupiter';
+import { parseSharedInput } from './parser';
+import { ATTRIBUTION_TEXT, buildTriageReport } from './triage';
+import type {
+  Env,
+  GuardCheckItem,
+  GuardCheckRequest,
+  RadarRecipeId,
+  RadarResponse,
+} from './types';
+
+const CORS_HEADERS: Record<string, string> = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
+  'access-control-allow-headers': 'content-type',
+};
+
+function jsonResponse(body: unknown, status = 200, extraHeaders?: Record<string, string>): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      ...CORS_HEADERS,
+      ...(extraHeaders ?? {}),
+    },
+  });
+}
+
+const RECIPE_META: Record<RadarRecipeId, { title: string; description: string }> = {
+  fresh_organic: {
+    title: 'Fresh Organic Pools (<24h)',
+    description: 'New Solana long-tail pools passing liquidity floors and active 1h volume.',
+  },
+  high_liq_movers: {
+    title: 'High-Liquidity Movers',
+    description: 'Deep Solana pools with sustained 24h DEX volume and healthy exit depth.',
+  },
+  dip_reversals: {
+    title: 'Oversold Dip Reversals',
+    description: 'Liquid long-tail pools pulling back sharply with active orderflow.',
+  },
+};
+
+export default {
+  async fetch(request: Request, env: Env, _ctx: ExecutionContext): Promise<Response> {
+    if (request.method === 'OPTIONS') {
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    const url = new URL(request.url);
+    const client = new CoinGeckoOnchainClient(env);
+
+    try {
+      // GET /health
+      if (url.pathname === '/health' && request.method === 'GET') {
+        return jsonResponse({
+          ok: true,
+          service: 'intercept-api',
+          apiMode: client.apiMode,
+          attribution: ATTRIBUTION_TEXT,
+          timestamp: new Date().toISOString(),
+        });
+      }
+
+      // GET /api/triage?input=<raw shared text, URL, CA, or $TICKER>
+      if (url.pathname === '/api/triage' && request.method === 'GET') {
+        const input = url.searchParams.get('input') ?? url.searchParams.get('q') ?? '';
+        const parsed = parseSharedInput(input);
+        const report = await buildTriageReport(client, parsed);
+        return jsonResponse(report, 200, { 'cache-control': 'public, max-age=15' });
+      }
+
+      // GET /api/radar?recipe=fresh_organic|high_liq_movers|dip_reversals
+      if (url.pathname === '/api/radar' && request.method === 'GET') {
+        const rawRecipe = url.searchParams.get('recipe') ?? 'fresh_organic';
+        const recipe: RadarRecipeId =
+          rawRecipe === 'high_liq_movers' || rawRecipe === 'dip_reversals'
+            ? rawRecipe
+            : 'fresh_organic';
+        const pools = await client.getRadarPools(recipe);
+        const meta = RECIPE_META[recipe];
+        const response: RadarResponse = {
+          recipe,
+          title: meta.title,
+          description: meta.description,
+          pools,
+          apiMode: client.apiMode,
+          attribution: ATTRIBUTION_TEXT,
+          generatedAt: new Date().toISOString(),
+        };
+        return jsonResponse(response, 200, { 'cache-control': 'public, max-age=30' });
+      }
+
+      // GET /api/swap/quote?inputMint=...&outputMint=...&amount=...&slippageBps=150
+      if (url.pathname === '/api/swap/quote' && request.method === 'GET') {
+        const inputMint = url.searchParams.get('inputMint') ?? '';
+        const outputMint = url.searchParams.get('outputMint') ?? '';
+        const amount = url.searchParams.get('amount') ?? '';
+        const slippageBps = Number(url.searchParams.get('slippageBps') ?? '150');
+
+        if (!inputMint || !outputMint || !amount) {
+          return jsonResponse({ error: 'inputMint, outputMint, and amount are required.' }, 400);
+        }
+
+        const quote = await getJupiterQuote({ inputMint, outputMint, amount, slippageBps });
+        return jsonResponse({ quote, attribution: ATTRIBUTION_TEXT });
+      }
+
+      // POST /api/swap/tx
+      if (url.pathname === '/api/swap/tx' && request.method === 'POST') {
+        const body = (await request.json()) as {
+          quoteResponse?: Record<string, unknown>;
+          userPublicKey?: string;
+        };
+        if (!body.quoteResponse || !body.userPublicKey) {
+          return jsonResponse({ error: 'quoteResponse and userPublicKey are required.' }, 400);
+        }
+        const tx = await buildJupiterSwapTx({
+          quoteResponse: body.quoteResponse,
+          userPublicKey: body.userPublicKey,
+        });
+        return jsonResponse(tx);
+      }
+
+      // POST /api/guard/check
+      if (url.pathname === '/api/guard/check' && request.method === 'POST') {
+        const body = (await request.json()) as GuardCheckRequest;
+        const tokens = (body.tokens ?? []).slice(0, 10);
+        const results: GuardCheckItem[] = await Promise.all(
+          tokens.map(async (item) => {
+            const overview = await client.getTokenWithPools(item.tokenAddress);
+            const currentLiquidityUsd =
+              overview?.topPools[0]?.liquidityUsd ?? overview?.totalReserveUsd ?? item.initialLiquidityUsd;
+            const currentPriceUsd =
+              overview?.topPools[0]?.priceUsd ?? overview?.priceUsd ?? item.initialPriceUsd;
+
+            const lpChangePct =
+              item.initialLiquidityUsd > 0
+                ? Number(
+                    (((currentLiquidityUsd - item.initialLiquidityUsd) / item.initialLiquidityUsd) * 100).toFixed(2)
+                  )
+                : 0;
+            const priceChangePct =
+              item.initialPriceUsd > 0
+                ? Number((((currentPriceUsd - item.initialPriceUsd) / item.initialPriceUsd) * 100).toFixed(2))
+                : 0;
+
+            let triggerReason: GuardCheckItem['triggerReason'] = null;
+            if (lpChangePct <= -Math.abs(item.lpDropAlertPct)) {
+              triggerReason = 'LP_DROP';
+            } else if (priceChangePct >= Math.abs(item.takeProfitPct)) {
+              triggerReason = 'TAKE_PROFIT';
+            }
+
+            return {
+              tokenAddress: item.tokenAddress,
+              currentLiquidityUsd,
+              currentPriceUsd,
+              lpChangePct,
+              priceChangePct,
+              triggered: triggerReason !== null,
+              triggerReason,
+            };
+          })
+        );
+
+        return jsonResponse({
+          results,
+          apiMode: client.apiMode,
+          attribution: ATTRIBUTION_TEXT,
+          checkedAt: new Date().toISOString(),
+        });
+      }
+
+      return jsonResponse({ error: 'Not Found' }, 404);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : 'Unexpected server error';
+      console.error(JSON.stringify({ event: 'worker_error', path: url.pathname, message }));
+      return jsonResponse({ error: message }, 500);
+    }
+  },
+};

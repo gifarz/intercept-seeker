@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+.bun/
+
+# Environment & Secrets (NEVER commit API keys - instant hackathon disqualification)
+.env
+.env.local
+.env.*.local
+worker/.dev.vars
+mobile/.env
+mobile/.env.local
+*.keystore
+*.jks
+google-services.json
+
+# Expo & Native Builds
+mobile/.expo/
+mobile/android/
+mobile/ios/
+mobile/dist/
+mobile/web-build/
+*.apk
+*.aab
+
+# Cloudflare Wrangler
+worker/.wrangler/
+worker/dist/
+
+# OS & Logs
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*

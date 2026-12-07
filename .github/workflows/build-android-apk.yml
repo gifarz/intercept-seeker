@@ -1,0 +1,68 @@
+name: Build Intercept Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'mobile/**'
+      - '.github/workflows/build-android-apk.yml'
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: 'Optional deployed Cloudflare Worker URL (leave blank for built-in public fallback)'
+        required: false
+        default: ''
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install mobile dependencies
+        working-directory: mobile
+        run: npm install --no-audit --no-fund --legacy-peer-deps
+
+      - name: TypeScript check
+        working-directory: mobile
+        run: npx tsc --noEmit
+
+      - name: Expo Prebuild (Android)
+        working-directory: mobile
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.EXPO_PUBLIC_API_BASE_URL || '' }}
+          EXPO_PUBLIC_SOLANA_RPC_URL: ${{ vars.EXPO_PUBLIC_SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com' }}
+        run: npx expo prebuild --platform android --non-interactive --clean
+
+      - name: Build standalone Release APK
+        working-directory: mobile/android
+        env:
+          EXPO_PUBLIC_API_BASE_URL: ${{ github.event.inputs.api_base_url || vars.EXPO_PUBLIC_API_BASE_URL || '' }}
+          EXPO_PUBLIC_SOLANA_RPC_URL: ${{ vars.EXPO_PUBLIC_SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com' }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Upload Intercept APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: intercept-android-apk
+          path: mobile/android/app/build/outputs/apk/release/app-release.apk
+          retention-days: 30

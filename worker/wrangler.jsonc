@@ -1,0 +1,16 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "intercept-api",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-07",
+  "observability": {
+    "enabled": true,
+    "traces": {
+      "enabled": true
+    }
+  },
+  "vars": {
+    "COINGECKO_API_TIER": "pro",
+    "SOLANA_RPC_URL": "https://api.mainnet-beta.solana.com"
+  }
+}
