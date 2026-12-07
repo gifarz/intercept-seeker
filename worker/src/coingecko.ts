@@ -103,10 +103,14 @@ interface RawPoolResource {
   };
 }
 
-export function normalizePoolResource(pool: RawPoolResource): PoolSummary {
+export function normalizePoolResource(
+  pool: RawPoolResource,
+  tokenImageById?: Map<string, string | null>
+): PoolSummary {
   const attrs = pool.attributes ?? {};
   const poolAddress = attrs.address || extractAddressFromId(pool.id);
-  const baseTokenAddress = extractAddressFromId(pool.relationships?.base_token?.data?.id);
+  const baseTokenId = pool.relationships?.base_token?.data?.id ?? '';
+  const baseTokenAddress = extractAddressFromId(baseTokenId);
   const pairName = attrs.name ?? 'UNKNOWN / SOL';
   const baseSymbol = pairName.split('/')[0]?.trim() || 'TOKEN';
   const dexRaw = pool.relationships?.dex?.data?.id ?? 'solana-dex';
@@ -121,6 +125,7 @@ export function normalizePoolResource(pool: RawPoolResource): PoolSummary {
     pairName,
     baseTokenAddress,
     baseSymbol,
+    imageUrl: tokenImageById?.get(baseTokenId) ?? null,
     priceUsd: toNum(attrs.base_token_price_usd),
     liquidityUsd: toNum(attrs.reserve_in_usd),
     fdvUsd: toNullableNum(attrs.fdv_usd),
@@ -200,7 +205,7 @@ export class CoinGeckoOnchainClient {
       if (!attrs) return null;
 
       const topPools = (payload.included ?? [])
-        .map(normalizePoolResource)
+        .map((p) => normalizePoolResource(p))
         .sort((a, b) => b.liquidityUsd - a.liquidityUsd);
 
       return {
@@ -275,12 +280,16 @@ export class CoinGeckoOnchainClient {
 
   async searchSolanaPools(query: string): Promise<PoolSummary[]> {
     try {
-      const payload = await this.fetchJson<{ data?: RawPoolResource[] }>(
-        `/search/pools?query=${encodeURIComponent(query)}&network=solana&page=1`,
-        30
-      );
+      const payload = await this.fetchJson<{
+        data?: RawPoolResource[];
+        included?: Array<{ id?: string; attributes?: { image_url?: string | null } }>;
+      }>(`/search/pools?query=${encodeURIComponent(query)}&network=solana&include=base_token&page=1`, 30);
+      const imageMap = new Map<string, string | null>();
+      for (const inc of payload.included ?? []) {
+        if (inc.id) imageMap.set(inc.id, inc.attributes?.image_url ?? null);
+      }
       return (payload.data ?? [])
-        .map(normalizePoolResource)
+        .map((p) => normalizePoolResource(p, imageMap))
         .filter((p) => p.poolAddress.length > 0)
         .sort((a, b) => b.liquidityUsd - a.liquidityUsd);
     } catch {
@@ -329,11 +338,15 @@ export class CoinGeckoOnchainClient {
           'networks=solana&reserve_in_usd_min=30000&h24_volume_usd_min=100000&price_change_percentage_min=-65&price_change_percentage_max=-10&price_change_percentage_duration=24h&sort=h1_volume_usd_desc',
       };
       try {
-        const payload = await this.fetchJson<{ data?: RawPoolResource[] }>(
-          `/pools/megafilter?${paramsByRecipe[recipe]}&page=1`,
-          30
-        );
-        return (payload.data ?? []).map(normalizePoolResource).slice(0, 15);
+        const payload = await this.fetchJson<{
+          data?: RawPoolResource[];
+          included?: Array<{ id?: string; attributes?: { image_url?: string | null } }>;
+        }>(`/pools/megafilter?${paramsByRecipe[recipe]}&include=base_token&page=1`, 30);
+        const imageMap = new Map<string, string | null>();
+        for (const inc of payload.included ?? []) {
+          if (inc.id) imageMap.set(inc.id, inc.attributes?.image_url ?? null);
+        }
+        return (payload.data ?? []).map((p) => normalizePoolResource(p, imageMap)).slice(0, 15);
       } catch {
         // Fall through to trending/new pools if megafilter temporarily errors
       }
@@ -342,18 +355,29 @@ export class CoinGeckoOnchainClient {
     // Public fallback endpoints (still 100% live CoinGecko/GeckoTerminal Solana onchain data)
     const fallbackPath =
       recipe === 'fresh_organic'
-        ? '/networks/solana/new_pools?page=1'
-        : '/networks/solana/trending_pools?page=1';
+        ? '/networks/solana/new_pools?include=base_token&page=1'
+        : '/networks/solana/trending_pools?include=base_token&page=1';
 
-    const payload = await this.fetchJson<{ data?: RawPoolResource[] }>(fallbackPath, 30);
-    let pools = (payload.data ?? []).map(normalizePoolResource);
+    const payload = await this.fetchJson<{
+      data?: RawPoolResource[];
+      included?: Array<{ id?: string; attributes?: { image_url?: string | null } }>;
+    }>(fallbackPath, 30);
+    const imageMap = new Map<string, string | null>();
+    for (const inc of payload.included ?? []) {
+      if (inc.id) imageMap.set(inc.id, inc.attributes?.image_url ?? null);
+    }
+    let pools = (payload.data ?? []).map((p) => normalizePoolResource(p, imageMap));
 
     if (recipe === 'fresh_organic') {
-      pools = pools.filter((p) => p.liquidityUsd >= 5_000).sort((a, b) => b.volume1hUsd - a.volume1hUsd);
+      const filtered = pools
+        .filter((p) => p.liquidityUsd >= 1_000)
+        .sort((a, b) => b.volume1hUsd - a.volume1hUsd);
+      pools = filtered.length >= 5 ? filtered : pools.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
     } else if (recipe === 'high_liq_movers') {
-      pools = pools
-        .filter((p) => p.liquidityUsd >= 25_000)
+      const filtered = pools
+        .filter((p) => p.liquidityUsd >= 15_000)
         .sort((a, b) => b.volume24hUsd - a.volume24hUsd);
+      pools = filtered.length >= 5 ? filtered : pools.sort((a, b) => b.volume24hUsd - a.volume24hUsd);
     } else if (recipe === 'dip_reversals') {
       pools = pools.sort((a, b) => a.priceChange24hPct - b.priceChange24hPct);
     }

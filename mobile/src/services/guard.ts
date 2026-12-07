@@ -55,6 +55,7 @@ export async function armGuardFromReport(
     poolAddress: report.primaryPool.poolAddress,
     symbol: report.symbol,
     name: report.name,
+    imageUrl: report.imageUrl,
     initialLiquidityUsd: report.liquidityUsd,
     initialPriceUsd: report.priceUsd,
     lastLiquidityUsd: report.liquidityUsd,

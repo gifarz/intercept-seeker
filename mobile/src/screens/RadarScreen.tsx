@@ -10,6 +10,7 @@ import {
 import { fetchRadarPools } from '../api/client';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
 import { BreathingOrb, FadeSlideIn, SpringPressable } from '../components/Motion';
+import { TokenAvatar } from '../components/TokenAvatar';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type { PoolSummary, RadarRecipeId, RadarResponse } from '../types';
 
@@ -124,11 +125,7 @@ export function RadarScreen({ onSelectToken }: Props) {
                   style={styles.poolCard}
                   onPress={() => handleTapPool(pool)}
                 >
-                  <View style={styles.avatar}>
-                    <Text style={styles.avatarText}>
-                      {pool.baseSymbol.slice(0, 2).toUpperCase()}
-                    </Text>
-                  </View>
+                  <TokenAvatar uri={pool.imageUrl} symbol={pool.baseSymbol} size={44} />
                   <View style={{ flex: 1 }}>
                     <Text style={styles.pairText}>{pool.pairName}</Text>
                     <Text style={styles.dexText}>

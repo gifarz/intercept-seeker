@@ -35,6 +35,7 @@ export interface PoolSummary {
   pairName: string;
   baseTokenAddress: string;
   baseSymbol: string;
+  imageUrl?: string | null;
   priceUsd: number;
   liquidityUsd: number;
   fdvUsd: number | null;

@@ -14,6 +14,8 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { fetchTriageReport } from './src/api/client';
+import { GuardIcon, InterceptIcon, RadarIcon } from './src/components/DockIcons';
+import { LaunchSplash } from './src/components/LaunchSplash';
 import { SpringPressable } from './src/components/Motion';
 import { WalletPill } from './src/components/WalletPill';
 import { GuardsScreen } from './src/screens/GuardsScreen';
@@ -48,6 +50,7 @@ function InterceptAppInner() {
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [connectingWallet, setConnectingWallet] = useState(false);
   const [guards, setGuards] = useState<LiquidityGuard[]>([]);
+  const [showSplash, setShowSplash] = useState(true);
 
   // Animated floating dock pill + smooth screen cross-fade
   const [dockWidth, setDockWidth] = useState(0);
@@ -129,6 +132,7 @@ function InterceptAppInner() {
 
   useEffect(() => {
     if (!hasShareIntent) return;
+    setShowSplash(false);
     const sharedText = shareIntent.text || shareIntent.webUrl || '';
     if (sharedText.trim()) {
       runTriage(sharedText.trim());
@@ -253,6 +257,7 @@ function InterceptAppInner() {
 
           {TABS.map((tab) => {
             const active = activeTab === tab.key;
+            const iconColor = active ? '#FFFFFF' : COLORS.textSecondary;
             const label =
               tab.key === 'guards' && guards.length > 0
                 ? `${tab.label} (${guards.length})`
@@ -261,10 +266,20 @@ function InterceptAppInner() {
               <SpringPressable
                 key={tab.key}
                 onPress={() => switchTab(tab.key)}
-                scaleTo={0.94}
+                scaleTo={0.95}
                 style={styles.dockItem}
               >
-                <Text style={[styles.dockLabel, active && styles.dockLabelActive]}>
+                {tab.key === 'intercept' ? (
+                  <InterceptIcon color={iconColor} size={17} />
+                ) : tab.key === 'radar' ? (
+                  <RadarIcon color={iconColor} size={17} />
+                ) : (
+                  <GuardIcon color={iconColor} size={17} />
+                )}
+                <Text
+                  style={[styles.dockLabel, active && styles.dockLabelActive]}
+                  numberOfLines={1}
+                >
                   {label}
                 </Text>
               </SpringPressable>
@@ -272,6 +287,9 @@ function InterceptAppInner() {
           })}
         </View>
       </View>
+
+      {/* Initial Animated Launch Splash */}
+      {showSplash ? <LaunchSplash onFinish={() => setShowSplash(false)} /> : null}
     </SafeAreaView>
   );
 }
@@ -351,13 +369,16 @@ const styles = StyleSheet.create({
   },
   dockItem: {
     flex: 1,
-    paddingVertical: 12,
+    flexDirection: 'row',
+    gap: 6,
+    paddingVertical: 13,
+    paddingHorizontal: 8,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dockLabel: {
     color: COLORS.textSecondary,
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
   },
   dockLabelActive: {

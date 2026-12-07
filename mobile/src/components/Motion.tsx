@@ -11,6 +11,8 @@ import {
 import Svg, { Circle, Path } from 'react-native-svg';
 import { COLORS } from '../theme';
 
+const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
+
 interface SpringPressableProps extends Omit<PressableProps, 'style'> {
   style?: StyleProp<ViewStyle>;
   scaleTo?: number;
@@ -34,7 +36,7 @@ export function SpringPressable({
     Animated.spring(scale, {
       toValue: scaleTo,
       useNativeDriver: true,
-      speed: 40,
+      speed: 42,
       bounciness: 4,
     }).start();
     onPressIn?.(e);
@@ -58,17 +60,15 @@ export function SpringPressable({
   };
 
   return (
-    <Animated.View style={{ transform: [{ scale }] }}>
-      <Pressable
-        {...rest}
-        style={style}
-        onPressIn={handlePressIn}
-        onPressOut={handlePressOut}
-        onPress={handlePress}
-      >
-        {children}
-      </Pressable>
-    </Animated.View>
+    <AnimatedPressable
+      {...rest}
+      style={[style, { transform: [{ scale }] }]}
+      onPressIn={handlePressIn}
+      onPressOut={handlePressOut}
+      onPress={handlePress}
+    >
+      {children}
+    </AnimatedPressable>
   );
 }
 
@@ -81,7 +81,7 @@ interface FadeSlideInProps {
 
 export function FadeSlideIn({
   delay = 0,
-  distance = 18,
+  distance = 16,
   style,
   children,
 }: FadeSlideInProps) {
@@ -92,7 +92,7 @@ export function FadeSlideIn({
     const anim = Animated.parallel([
       Animated.timing(opacity, {
         toValue: 1,
-        duration: 360,
+        duration: 340,
         delay,
         easing: Easing.out(Easing.cubic),
         useNativeDriver: true,
@@ -134,7 +134,7 @@ export function BreathingOrb({
   const pulse = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    const duration = scanning ? 900 : 2200;
+    const duration = scanning ? 850 : 2100;
     const loop = Animated.loop(
       Animated.sequence([
         Animated.timing(pulse, {
@@ -157,11 +157,11 @@ export function BreathingOrb({
 
   const outerScale = pulse.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.94, scanning ? 1.16 : 1.07],
+    outputRange: [0.94, scanning ? 1.18 : 1.07],
   });
   const outerOpacity = pulse.interpolate({
     inputRange: [0, 1],
-    outputRange: [0.45, scanning ? 0.14 : 0.28],
+    outputRange: [0.48, scanning ? 0.14 : 0.28],
   });
   const innerScale = pulse.interpolate({
     inputRange: [0, 1],
@@ -191,7 +191,6 @@ export function BreathingOrb({
       <Animated.View style={{ transform: [{ scale: innerScale }] }}>
         <Svg width={size * 0.78} height={size * 0.78} viewBox="0 0 64 64">
           <Circle cx="32" cy="32" r="30" fill={color} />
-          {/* Friendly minimal Headspace-inspired expression */}
           {mood === 'alert' ? (
             <>
               <Circle cx="23" cy="27" r="2.6" fill="#FFFFFF" />
@@ -242,7 +241,7 @@ interface ScoreRingProps {
   size?: number;
 }
 
-export function ScoreRing({ score, color, trackColor, size = 66 }: ScoreRingProps) {
+export function ScoreRing({ score, color, trackColor, size = 68 }: ScoreRingProps) {
   const strokeWidth = 6.5;
   const r = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * r;

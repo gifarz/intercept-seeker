@@ -11,6 +11,7 @@ import {
 } from 'react-native';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
 import { BreathingOrb, FadeSlideIn, SpringPressable } from '../components/Motion';
+import { TokenAvatar } from '../components/TokenAvatar';
 import { TriageHudCard } from '../components/TriageHudCard';
 import { QUICK_PRESETS } from '../config';
 import { looksLikeCryptoShare, parseSharedText } from '../services/parser';
@@ -131,7 +132,7 @@ export function InterceptScreen({
               onPress={handleSubmit}
               disabled={loading}
             >
-              <Text style={styles.scanBtnText}>Go</Text>
+              <Text style={styles.scanBtnText}>Scan</Text>
             </SpringPressable>
           </View>
 
@@ -151,6 +152,7 @@ export function InterceptScreen({
                     onRunTriage(preset.input);
                   }}
                 >
+                  <TokenAvatar uri={preset.imageUrl} symbol={preset.label} size={22} />
                   <Text style={[styles.presetLabel, { color: tone.text }]}>
                     {preset.label}
                   </Text>
@@ -241,7 +243,7 @@ export function InterceptScreen({
                   <Text style={[styles.stepNum, { color: COLORS.tangerine }]}>1</Text>
                 </View>
                 <Text style={styles.stepText}>
-                  Highlight a CA, `$TICKER`, or DEX link in Telegram/X and tap{' '}
+                  Highlight a CA, $TICKER, or DEX link in Telegram or X and tap{' '}
                   <Text style={styles.bold}>Share → Intercept</Text>.
                 </Text>
               </View>
@@ -337,21 +339,23 @@ const styles = StyleSheet.create({
   },
   inputRow: {
     flexDirection: 'row',
+    alignItems: 'center',
     gap: 8,
   },
   input: {
     flex: 1,
+    height: 48,
     backgroundColor: COLORS.bg,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     borderColor: COLORS.border,
     color: COLORS.textPrimary,
     paddingHorizontal: 16,
-    paddingVertical: 12,
     fontSize: 13,
     fontWeight: '600',
   },
   scanBtn: {
+    height: 48,
     backgroundColor: COLORS.tangerine,
     borderRadius: RADIUS.pill,
     paddingHorizontal: 20,

@@ -37,10 +37,21 @@ function extractAddr(id: string | undefined): string {
   return parts.length > 1 ? parts.slice(1).join('_') : id;
 }
 
-function normalizePool(pool: any): PoolSummary {
+function buildImageMap(included: any[] | undefined): Map<string, string | null> {
+  const map = new Map<string, string | null>();
+  for (const item of included ?? []) {
+    if (item?.id) {
+      map.set(item.id, item?.attributes?.image_url ?? null);
+    }
+  }
+  return map;
+}
+
+function normalizePool(pool: any, imageMap?: Map<string, string | null>): PoolSummary {
   const attrs = pool?.attributes ?? {};
   const pairName = attrs.name ?? 'TOKEN / SOL';
   const baseSymbol = pairName.split('/')[0]?.trim() || 'TOKEN';
+  const baseTokenId: string = pool?.relationships?.base_token?.data?.id ?? '';
   const dexRaw: string = pool?.relationships?.dex?.data?.id ?? 'solana-dex';
   const createdAt = attrs.pool_created_at ?? null;
   const ageHours =
@@ -52,8 +63,9 @@ function normalizePool(pool: any): PoolSummary {
     poolAddress: attrs.address || extractAddr(pool?.id),
     dexName: dexRaw.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
     pairName,
-    baseTokenAddress: extractAddr(pool?.relationships?.base_token?.data?.id),
+    baseTokenAddress: extractAddr(baseTokenId),
     baseSymbol,
+    imageUrl: imageMap?.get(baseTokenId) ?? null,
     priceUsd: toNum(attrs.base_token_price_usd),
     liquidityUsd: toNum(attrs.reserve_in_usd),
     fdvUsd: toNullableNum(attrs.fdv_usd),
@@ -115,9 +127,12 @@ async function directFallbackTriage(rawInput: string): Promise<TriageReport> {
     }
   } else if (parsed.kind === 'ticker' || parsed.kind === 'query') {
     const search = await fetchPublicJson<any>(
-      `/search/pools?query=${encodeURIComponent(parsed.value)}&network=solana&page=1`
+      `/search/pools?query=${encodeURIComponent(parsed.value)}&network=solana&include=base_token&page=1`
     );
-    const pools = (search?.data ?? []).map(normalizePool).sort((a: PoolSummary, b: PoolSummary) => b.liquidityUsd - a.liquidityUsd);
+    const searchImgs = buildImageMap(search?.included);
+    const pools = (search?.data ?? [])
+      .map((p: any) => normalizePool(p, searchImgs))
+      .sort((a: PoolSummary, b: PoolSummary) => b.liquidityUsd - a.liquidityUsd);
     if (pools.length === 0) {
       throw new Error(`No Solana pools found for "${parsed.value}".`);
     }
@@ -145,7 +160,7 @@ async function directFallbackTriage(rawInput: string): Promise<TriageReport> {
 
   const attrs = tokenData?.data?.attributes ?? {};
   const topPools: PoolSummary[] = (tokenData?.included ?? [])
-    .map(normalizePool)
+    .map((p: any) => normalizePool(p))
     .sort((a: PoolSummary, b: PoolSummary) => b.liquidityUsd - a.liquidityUsd);
 
   const primaryPool = topPools[0] ?? initialPool;
@@ -157,7 +172,7 @@ async function directFallbackTriage(rawInput: string): Promise<TriageReport> {
 
   const [infoRes, peersRes, ohlcvRes] = await Promise.all([
     fetchPublicJson<any>(`/networks/solana/tokens/${encodeURIComponent(tokenAddress)}/info`).catch(() => null),
-    fetchPublicJson<any>(`/search/pools?query=${encodeURIComponent(symbol)}&network=solana&page=1`).catch(() => null),
+    fetchPublicJson<any>(`/search/pools?query=${encodeURIComponent(symbol)}&network=solana&include=base_token&page=1`).catch(() => null),
     primaryPool.poolAddress
       ? fetchPublicJson<any>(
           `/networks/solana/pools/${encodeURIComponent(primaryPool.poolAddress)}/ohlcv/minute?aggregate=5&limit=24`
@@ -176,8 +191,9 @@ async function directFallbackTriage(rawInput: string): Promise<TriageReport> {
     gtScore: toNullableNum(infoAttrs.gt_score),
   };
 
+  const peersImgs = buildImageMap(peersRes?.included);
   const peers: PoolSummary[] = (peersRes?.data ?? [])
-    .map(normalizePool)
+    .map((p: any) => normalizePool(p, peersImgs))
     .filter(
       (p: PoolSummary) =>
         p.baseTokenAddress &&
@@ -279,7 +295,7 @@ async function directFallbackTriage(rawInput: string): Promise<TriageReport> {
     tokenAddress,
     name: attrs.name || symbol,
     symbol,
-    imageUrl: attrs.image_url ?? null,
+    imageUrl: attrs.image_url ?? infoAttrs.image_url ?? primaryPool.imageUrl ?? null,
     decimals: typeof attrs.decimals === 'number' ? attrs.decimals : null,
     priceUsd: primaryPool.priceUsd || toNum(attrs.price_usd),
     fdvUsd,
@@ -329,15 +345,22 @@ export async function fetchRadarPools(recipe: RadarRecipeId): Promise<RadarRespo
 
   const path =
     recipe === 'fresh_organic'
-      ? '/networks/solana/new_pools?page=1'
-      : '/networks/solana/trending_pools?page=1';
+      ? '/networks/solana/new_pools?include=base_token&page=1'
+      : '/networks/solana/trending_pools?include=base_token&page=1';
   const payload = await fetchPublicJson<any>(path);
-  let pools: PoolSummary[] = (payload?.data ?? []).map(normalizePool);
+  const imgMap = buildImageMap(payload?.included);
+  let pools: PoolSummary[] = (payload?.data ?? []).map((p: any) => normalizePool(p, imgMap));
 
   if (recipe === 'fresh_organic') {
-    pools = pools.filter((p) => p.liquidityUsd >= 5_000).sort((a, b) => b.volume1hUsd - a.volume1hUsd);
+    const filtered = pools
+      .filter((p) => p.liquidityUsd >= 1_000)
+      .sort((a, b) => b.volume1hUsd - a.volume1hUsd);
+    pools = filtered.length >= 5 ? filtered : pools.sort((a, b) => b.liquidityUsd - a.liquidityUsd);
   } else if (recipe === 'high_liq_movers') {
-    pools = pools.filter((p) => p.liquidityUsd >= 25_000).sort((a, b) => b.volume24hUsd - a.volume24hUsd);
+    const filtered = pools
+      .filter((p) => p.liquidityUsd >= 15_000)
+      .sort((a, b) => b.volume24hUsd - a.volume24hUsd);
+    pools = filtered.length >= 5 ? filtered : pools.sort((a, b) => b.volume24hUsd - a.volume24hUsd);
   } else {
     pools = pools.sort((a, b) => a.priceChange24hPct - b.priceChange24hPct);
   }

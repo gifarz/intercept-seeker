@@ -29,6 +29,7 @@ export interface PoolSummary {
   pairName: string;
   baseTokenAddress: string;
   baseSymbol: string;
+  imageUrl?: string | null;
   priceUsd: number;
   liquidityUsd: number;
   fdvUsd: number | null;
@@ -117,6 +118,7 @@ export interface LiquidityGuard {
   poolAddress: string;
   symbol: string;
   name: string;
+  imageUrl?: string | null;
   initialLiquidityUsd: number;
   initialPriceUsd: number;
   lastLiquidityUsd: number;

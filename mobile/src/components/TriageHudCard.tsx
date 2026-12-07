@@ -16,6 +16,7 @@ import type { TriageReport, WalletSession } from '../types';
 import { CoinGeckoAttribution } from './CoinGeckoAttribution';
 import { FadeSlideIn, ScoreRing, SpringPressable } from './Motion';
 import { SparklineChart } from './SparklineChart';
+import { TokenAvatar } from './TokenAvatar';
 
 interface Props {
   report: TriageReport;
@@ -38,8 +39,10 @@ function fmtUsd(val: number | null): string {
 function fmtPrice(val: number): string {
   if (!Number.isFinite(val) || val === 0) return '$0.00';
   if (val >= 1) return `$${val.toFixed(4)}`;
-  if (val >= 0.001) return `$${val.toFixed(6)}`;
-  return `$${val.toExponential(3)}`;
+  if (val >= 0.01) return `$${val.toFixed(5)}`;
+  if (val >= 0.0001) return `$${val.toFixed(6)}`;
+  const fixed = val.toFixed(9).replace(/0+$/, '');
+  return `$${fixed}`;
 }
 
 function fmtPct(val: number): string {
@@ -160,10 +163,17 @@ export function TriageHudCard({
 
           <View style={styles.heroBody}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.symbol}>${report.symbol}</Text>
-              <Text style={styles.name} numberOfLines={1}>
-                {report.name} · {report.primaryPool.dexName}
-              </Text>
+              <View style={styles.tokenTitleRow}>
+                <TokenAvatar uri={report.imageUrl} symbol={report.symbol} size={46} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.symbol} numberOfLines={1}>
+                    ${report.symbol}
+                  </Text>
+                  <Text style={styles.name} numberOfLines={1}>
+                    {report.name} · {report.primaryPool.dexName}
+                  </Text>
+                </View>
+              </View>
               <Text style={styles.price}>{fmtPrice(report.priceUsd)}</Text>
               <View style={styles.deltaRow}>
                 <View
@@ -465,11 +475,16 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 14,
   },
+  tokenTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 11,
+  },
   symbol: {
     color: COLORS.textPrimary,
-    fontSize: 28,
+    fontSize: 24,
     fontWeight: '900',
-    letterSpacing: -0.7,
+    letterSpacing: -0.6,
   },
   name: {
     color: COLORS.textSecondary,
@@ -719,26 +734,30 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   primaryCta: {
-    flex: 1.5,
+    flex: 1.55,
+    minHeight: 50,
     backgroundColor: COLORS.tangerine,
     borderRadius: RADIUS.pill,
-    paddingVertical: 15,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     alignItems: 'center',
     justifyContent: 'center',
     ...SHADOWS.card,
   },
   primaryCtaText: {
     color: '#FFFFFF',
-    fontSize: 14,
+    fontSize: 13,
     fontWeight: '900',
   },
   guardCta: {
     flex: 1,
+    minHeight: 50,
     backgroundColor: '#FFFFFF',
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     borderColor: COLORS.borderStrong,
-    paddingVertical: 15,
+    paddingVertical: 14,
+    paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },

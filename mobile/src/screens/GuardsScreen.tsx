@@ -10,6 +10,7 @@ import {
 import { fetchTriageReport } from '../api/client';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
 import { BreathingOrb, FadeSlideIn, SpringPressable } from '../components/Motion';
+import { TokenAvatar } from '../components/TokenAvatar';
 import { sendGuardAlertNotification } from '../services/guard';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type { LiquidityGuard } from '../types';
@@ -145,9 +146,12 @@ export function GuardsScreen({
             <FadeSlideIn key={g.id} delay={index * 60}>
               <View style={styles.guardCard}>
                 <View style={styles.guardTop}>
-                  <View>
-                    <Text style={styles.guardSymbol}>${g.symbol}</Text>
-                    <Text style={styles.guardName}>{g.name}</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                    <TokenAvatar uri={g.imageUrl} symbol={g.symbol} size={40} />
+                    <View>
+                      <Text style={styles.guardSymbol}>${g.symbol}</Text>
+                      <Text style={styles.guardName}>{g.name}</Text>
+                    </View>
                   </View>
                   <View style={[styles.statusPill, { backgroundColor: badge.bg }]}>
                     <Text style={[styles.statusText, { color: badge.color }]}>
