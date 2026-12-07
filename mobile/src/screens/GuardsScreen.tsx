@@ -2,7 +2,6 @@ import * as Haptics from 'expo-haptics';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -10,8 +9,9 @@ import {
 } from 'react-native';
 import { fetchTriageReport } from '../api/client';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
+import { BreathingOrb, FadeSlideIn, SpringPressable } from '../components/Motion';
 import { sendGuardAlertNotification } from '../services/guard';
-import { COLORS, RADIUS, SPACING } from '../theme';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type { LiquidityGuard } from '../types';
 
 interface Props {
@@ -91,91 +91,107 @@ export function GuardsScreen({
   };
 
   return (
-    <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
-      <View style={styles.headerRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.title}>Liquidity Rug Guards</Text>
-          <Text style={styles.subtitle}>
-            Alerts you via native Android push if pool LP drains &gt;20% or hits +50% target.
-          </Text>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+    >
+      <FadeSlideIn delay={0}>
+        <View style={styles.heroCard}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.title}>Liquidity Guards</Text>
+            <Text style={styles.subtitle}>
+              Sleep easy. We watch CoinGecko pool reserves and alert you if LP drops &gt;20% or hits +50%.
+            </Text>
+          </View>
+          <SpringPressable
+            style={[styles.checkBtn, (checking || guards.length === 0) && { opacity: 0.45 }]}
+            onPress={handleCheckAll}
+            disabled={checking || guards.length === 0}
+          >
+            {checking ? (
+              <ActivityIndicator size="small" color="#FFFFFF" />
+            ) : (
+              <Text style={styles.checkBtnText}>Refresh</Text>
+            )}
+          </SpringPressable>
         </View>
-        <Pressable
-          style={[styles.checkBtn, (checking || guards.length === 0) && { opacity: 0.5 }]}
-          onPress={handleCheckAll}
-          disabled={checking || guards.length === 0}
-        >
-          {checking ? (
-            <ActivityIndicator size="small" color={COLORS.bg} />
-          ) : (
-            <Text style={styles.checkBtnText}>Check Live</Text>
-          )}
-        </Pressable>
-      </View>
+      </FadeSlideIn>
 
       {guards.length === 0 ? (
-        <View style={styles.emptyBox}>
-          <Text style={styles.emptyTitle}>No Guards Armed Yet</Text>
-          <Text style={styles.emptySub}>
-            Triage any Solana token on the Intercept tab and tap "Arm LP Guard" to monitor its CoinGecko pool reserves.
-          </Text>
-        </View>
+        <FadeSlideIn delay={80}>
+          <View style={styles.emptyCard}>
+            <BreathingOrb size={78} color={COLORS.lavender} ringColor={COLORS.lavenderSoft} mood="calm" />
+            <Text style={styles.emptyTitle}>No guards armed yet</Text>
+            <Text style={styles.emptySub}>
+              Inspect any Solana token on the Intercept tab and tap "Arm Guard" to watch its live pool health.
+            </Text>
+          </View>
+        </FadeSlideIn>
       ) : (
-        guards.map((g) => {
+        guards.map((g, index) => {
           const lpDelta =
             g.initialLiquidityUsd > 0
               ? ((g.lastLiquidityUsd - g.initialLiquidityUsd) / g.initialLiquidityUsd) * 100
               : 0;
-          const badgeColor =
+          const badge =
             g.status === 'TRIGGERED_LP'
-              ? COLORS.danger
+              ? { color: COLORS.danger, bg: COLORS.dangerBg, label: 'LP ALERT' }
               : g.status === 'TRIGGERED_TP'
-                ? COLORS.solanaTeal
-                : COLORS.geckoLime;
+                ? { color: COLORS.safe, bg: COLORS.safeBg, label: 'PROFIT HIT' }
+                : { color: COLORS.geckoLime, bg: COLORS.geckoSoft, label: 'WATCHING' };
 
           return (
-            <View key={g.id} style={styles.guardCard}>
-              <View style={styles.guardTop}>
-                <View>
-                  <Text style={styles.guardSymbol}>${g.symbol}</Text>
-                  <Text style={styles.guardName}>{g.name}</Text>
+            <FadeSlideIn key={g.id} delay={index * 60}>
+              <View style={styles.guardCard}>
+                <View style={styles.guardTop}>
+                  <View>
+                    <Text style={styles.guardSymbol}>${g.symbol}</Text>
+                    <Text style={styles.guardName}>{g.name}</Text>
+                  </View>
+                  <View style={[styles.statusPill, { backgroundColor: badge.bg }]}>
+                    <Text style={[styles.statusText, { color: badge.color }]}>
+                      {badge.label}
+                    </Text>
+                  </View>
                 </View>
-                <View style={[styles.statusBadge, { borderColor: badgeColor }]}>
-                  <Text style={[styles.statusText, { color: badgeColor }]}>{g.status}</Text>
+
+                <View style={styles.metricsBand}>
+                  <Text style={styles.metricLine}>
+                    LP {fmtUsd(g.initialLiquidityUsd)} → {fmtUsd(g.lastLiquidityUsd)} ({lpDelta >= 0 ? '+' : ''}
+                    {lpDelta.toFixed(1)}%)
+                  </Text>
+                  <Text style={styles.metricSub}>
+                    Triggers at -{g.lpDropAlertPct}% LP drain or +{g.takeProfitPct}% gain
+                  </Text>
+                </View>
+
+                <View style={styles.btnRow}>
+                  <SpringPressable
+                    style={styles.openBtn}
+                    onPress={() => onInspectToken(g.tokenAddress)}
+                  >
+                    <Text style={styles.openBtnText}>Open HUD</Text>
+                  </SpringPressable>
+                  <SpringPressable
+                    style={styles.simBtn}
+                    onPress={() =>
+                      sendGuardAlertNotification({
+                        symbol: g.symbol,
+                        tokenAddress: g.tokenAddress,
+                        reason: 'LP_DROP',
+                        deltaPct: -24.5,
+                      })
+                    }
+                  >
+                    <Text style={styles.simBtnText}>Test Alert</Text>
+                  </SpringPressable>
+                  <SpringPressable style={styles.delBtn} onPress={() => onRemoveGuard(g.id)}>
+                    <Text style={styles.delBtnText}>Remove</Text>
+                  </SpringPressable>
                 </View>
               </View>
-
-              <View style={styles.guardMetrics}>
-                <Text style={styles.metricLine}>
-                  Initial LP: {fmtUsd(g.initialLiquidityUsd)} → Live LP: {fmtUsd(g.lastLiquidityUsd)} ({lpDelta >= 0 ? '+' : ''}
-                  {lpDelta.toFixed(1)}%)
-                </Text>
-                <Text style={styles.metricSub}>
-                  Alert triggers: -{g.lpDropAlertPct}% LP drain • +{g.takeProfitPct}% Take-Profit
-                </Text>
-              </View>
-
-              <View style={styles.btnRow}>
-                <Pressable style={styles.openBtn} onPress={() => onInspectToken(g.tokenAddress)}>
-                  <Text style={styles.openBtnText}>Open HUD</Text>
-                </Pressable>
-                <Pressable
-                  style={styles.simBtn}
-                  onPress={() =>
-                    sendGuardAlertNotification({
-                      symbol: g.symbol,
-                      tokenAddress: g.tokenAddress,
-                      reason: 'LP_DROP',
-                      deltaPct: -24.5,
-                    })
-                  }
-                >
-                  <Text style={styles.simBtnText}>Test Push</Text>
-                </Pressable>
-                <Pressable style={styles.delBtn} onPress={() => onRemoveGuard(g.id)}>
-                  <Text style={styles.delBtnText}>Remove</Text>
-                </Pressable>
-              </View>
-            </View>
+            </FadeSlideIn>
           );
         })
       )}
@@ -192,62 +208,72 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: SPACING.md,
-    gap: SPACING.md,
-    paddingBottom: 36,
+    gap: 14,
+    paddingBottom: 112,
   },
-  headerRow: {
+  heroCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
   },
   title: {
     color: COLORS.textPrimary,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '900',
+    letterSpacing: -0.4,
   },
   subtitle: {
     color: COLORS.textSecondary,
-    fontSize: 12,
-    marginTop: 2,
+    fontSize: 13,
+    lineHeight: 18,
   },
   checkBtn: {
-    backgroundColor: COLORS.geckoLime,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: RADIUS.md,
+    backgroundColor: COLORS.textPrimary,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    borderRadius: RADIUS.pill,
   },
   checkBtnText: {
-    color: '#071005',
+    color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '800',
   },
-  emptyBox: {
+  emptyCard: {
     backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: COLORS.border,
     padding: SPACING.xl,
     alignItems: 'center',
-    gap: 8,
+    gap: 10,
+    ...SHADOWS.card,
   },
   emptyTitle: {
     color: COLORS.textPrimary,
-    fontSize: 15,
-    fontWeight: '800',
+    fontSize: 17,
+    fontWeight: '900',
+    marginTop: 4,
   },
   emptySub: {
     color: COLORS.textSecondary,
-    fontSize: 12,
+    fontSize: 13,
     textAlign: 'center',
-    lineHeight: 18,
+    lineHeight: 19,
   },
   guardCard: {
     backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: SPACING.md,
-    gap: 10,
+    padding: SPACING.lg,
+    gap: 12,
+    ...SHADOWS.card,
   },
   guardTop: {
     flexDirection: 'row',
@@ -256,34 +282,38 @@ const styles = StyleSheet.create({
   },
   guardSymbol: {
     color: COLORS.textPrimary,
-    fontSize: 18,
+    fontSize: 20,
     fontWeight: '900',
   },
   guardName: {
     color: COLORS.textSecondary,
     fontSize: 12,
+    fontWeight: '600',
   },
-  statusBadge: {
-    borderWidth: 1,
+  statusPill: {
     borderRadius: RADIUS.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingHorizontal: 11,
+    paddingVertical: 5,
   },
   statusText: {
-    fontSize: 10,
-    fontWeight: '800',
+    fontSize: 11,
+    fontWeight: '900',
   },
-  guardMetrics: {
+  metricsBand: {
+    backgroundColor: COLORS.bg,
+    borderRadius: RADIUS.md,
+    padding: 12,
     gap: 3,
   },
   metricLine: {
     color: COLORS.textPrimary,
-    fontSize: 12,
-    fontWeight: '700',
+    fontSize: 13,
+    fontWeight: '800',
   },
   metricSub: {
-    color: COLORS.textMuted,
+    color: COLORS.textSecondary,
     fontSize: 11,
+    fontWeight: '600',
   },
   btnRow: {
     flexDirection: 'row',
@@ -291,33 +321,31 @@ const styles = StyleSheet.create({
   },
   openBtn: {
     flex: 1,
-    backgroundColor: COLORS.solanaTeal,
-    borderRadius: RADIUS.sm,
-    paddingVertical: 9,
+    backgroundColor: COLORS.tangerine,
+    borderRadius: RADIUS.pill,
+    paddingVertical: 11,
     alignItems: 'center',
   },
   openBtnText: {
-    color: '#06110D',
+    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '900',
   },
   simBtn: {
     flex: 1,
-    backgroundColor: COLORS.surfaceElevated,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: RADIUS.sm,
-    paddingVertical: 9,
+    backgroundColor: COLORS.surfaceSoft,
+    borderRadius: RADIUS.pill,
+    paddingVertical: 11,
     alignItems: 'center',
   },
   simBtnText: {
     color: COLORS.textPrimary,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   delBtn: {
-    paddingHorizontal: 12,
-    borderRadius: RADIUS.sm,
+    paddingHorizontal: 14,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.dangerBg,
     justifyContent: 'center',
   },

@@ -6,7 +6,7 @@ const config: ExpoConfig = {
   version: '1.0.0',
   orientation: 'portrait',
   scheme: 'intercept',
-  userInterfaceStyle: 'dark',
+  userInterfaceStyle: 'light',
   // Keep New Architecture disabled for rock-solid Android compatibility with
   // @solana-mobile/mobile-wallet-adapter-protocol-web3js on CI APK builds.
   newArchEnabled: false,
@@ -14,14 +14,14 @@ const config: ExpoConfig = {
   splash: {
     image: './assets/splash.png',
     resizeMode: 'contain',
-    backgroundColor: '#070A0F',
+    backgroundColor: '#FAF6F0',
   },
   android: {
     package: 'com.intercept.seeker',
     versionCode: 1,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
-      backgroundColor: '#070A0F',
+      backgroundColor: '#FAF6F0',
     },
     permissions: [
       'android.permission.INTERNET',
@@ -40,7 +40,7 @@ const config: ExpoConfig = {
     [
       'expo-notifications',
       {
-        color: '#8DC63F',
+        color: '#F47D31',
       },
     ],
   ],

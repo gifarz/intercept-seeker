@@ -1,8 +1,9 @@
 import React from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import { shortenAddress } from '../services/wallet';
-import { COLORS, RADIUS } from '../theme';
+import { COLORS, RADIUS, SHADOWS } from '../theme';
 import type { WalletSession } from '../types';
+import { SpringPressable } from './Motion';
 
 interface Props {
   wallet: WalletSession | null;
@@ -15,28 +16,30 @@ export function WalletPill({ wallet, connecting, onConnect, onDisconnect }: Prop
   if (connecting) {
     return (
       <View style={styles.pill}>
-        <ActivityIndicator size="small" color={COLORS.solanaTeal} />
-        <Text style={styles.text}>Connecting…</Text>
+        <ActivityIndicator size="small" color={COLORS.tangerine} />
+        <Text style={styles.loadingText}>Connecting…</Text>
       </View>
     );
   }
 
   if (wallet) {
     return (
-      <Pressable onPress={onDisconnect} style={[styles.pill, styles.connected]}>
+      <SpringPressable onPress={onDisconnect} style={[styles.pill, styles.connected]}>
         <View style={styles.liveDot} />
         <Text style={styles.addrText}>{shortenAddress(wallet.publicKey, 3)}</Text>
         {wallet.solBalance !== null ? (
-          <Text style={styles.balText}>{wallet.solBalance.toFixed(2)} SOL</Text>
+          <View style={styles.balBadge}>
+            <Text style={styles.balText}>{wallet.solBalance.toFixed(2)} SOL</Text>
+          </View>
         ) : null}
-      </Pressable>
+      </SpringPressable>
     );
   }
 
   return (
-    <Pressable onPress={onConnect} style={[styles.pill, styles.connectBtn]}>
-      <Text style={styles.connectText}>Connect MWA</Text>
-    </Pressable>
+    <SpringPressable onPress={onConnect} style={[styles.pill, styles.connectBtn]}>
+      <Text style={styles.connectText}>Connect Wallet</Text>
+    </SpringPressable>
   );
 }
 
@@ -44,46 +47,53 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    gap: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
-    backgroundColor: COLORS.surfaceElevated,
+    ...SHADOWS.card,
   },
   connected: {
-    borderColor: 'rgba(20, 241, 149, 0.35)',
-    backgroundColor: 'rgba(20, 241, 149, 0.08)',
+    backgroundColor: COLORS.safeBg,
+    borderColor: '#BEEAD5',
   },
   connectBtn: {
-    borderColor: COLORS.solanaPurple,
-    backgroundColor: 'rgba(153, 69, 255, 0.16)',
+    backgroundColor: COLORS.textPrimary,
+    borderColor: COLORS.textPrimary,
   },
   liveDot: {
-    width: 7,
-    height: 7,
+    width: 8,
+    height: 8,
     borderRadius: 4,
-    backgroundColor: COLORS.solanaTeal,
+    backgroundColor: COLORS.safe,
   },
-  text: {
+  loadingText: {
     color: COLORS.textSecondary,
     fontSize: 12,
-    fontWeight: '600',
+    fontWeight: '700',
   },
   addrText: {
     color: COLORS.textPrimary,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
+  },
+  balBadge: {
+    backgroundColor: '#FFFFFF',
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+    borderRadius: RADIUS.pill,
   },
   balText: {
-    color: COLORS.solanaTeal,
-    fontSize: 12,
-    fontWeight: '700',
+    color: COLORS.safe,
+    fontSize: 11,
+    fontWeight: '800',
   },
   connectText: {
-    color: COLORS.textPrimary,
+    color: COLORS.textInverse,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
   },
 });

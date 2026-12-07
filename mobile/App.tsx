@@ -2,10 +2,19 @@ import * as Haptics from 'expo-haptics';
 import * as Notifications from 'expo-notifications';
 import { useShareIntent } from 'expo-share-intent';
 import { StatusBar } from 'expo-status-bar';
-import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alert,
+  Animated,
+  Easing,
+  type LayoutChangeEvent,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { fetchTriageReport } from './src/api/client';
+import { SpringPressable } from './src/components/Motion';
 import { WalletPill } from './src/components/WalletPill';
 import { GuardsScreen } from './src/screens/GuardsScreen';
 import { InterceptScreen } from './src/screens/InterceptScreen';
@@ -20,10 +29,15 @@ import {
   connectMobileWallet,
   disconnectMobileWallet,
 } from './src/services/wallet';
-import { COLORS, RADIUS, SPACING } from './src/theme';
+import { COLORS, RADIUS, SHADOWS, SPACING } from './src/theme';
 import type { LiquidityGuard, TriageReport, WalletSession } from './src/types';
 
 type TabKey = 'intercept' | 'radar' | 'guards';
+const TABS: Array<{ key: TabKey; label: string }> = [
+  { key: 'intercept', label: 'Intercept' },
+  { key: 'radar', label: 'Radar' },
+  { key: 'guards', label: 'Guards' },
+];
 
 function InterceptAppInner() {
   const [activeTab, setActiveTab] = useState<TabKey>('intercept');
@@ -35,35 +49,84 @@ function InterceptAppInner() {
   const [connectingWallet, setConnectingWallet] = useState(false);
   const [guards, setGuards] = useState<LiquidityGuard[]>([]);
 
+  // Animated floating dock pill + smooth screen cross-fade
+  const [dockWidth, setDockWidth] = useState(0);
+  const indicatorX = useRef(new Animated.Value(0)).current;
+  const screenOpacity = useRef(new Animated.Value(1)).current;
+  const screenSlide = useRef(new Animated.Value(0)).current;
+
   const { hasShareIntent, shareIntent, resetShareIntent } = useShareIntent();
 
-  const runTriage = useCallback(async (rawInput: string) => {
-    setActiveTab('intercept');
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await fetchTriageReport(rawInput);
-      setReport(result);
-      if (result.verdict === 'DANGER' || result.cloneShield.isPotentialClone) {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
-      } else if (result.verdict === 'CAUTION') {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-      } else {
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  const switchTab = useCallback(
+    (nextTab: TabKey) => {
+      if (nextTab === activeTab) return;
+      const idx = TABS.findIndex((t) => t.key === nextTab);
+      if (dockWidth > 0) {
+        const slotWidth = (dockWidth - 12) / TABS.length;
+        Animated.spring(indicatorX, {
+          toValue: idx * slotWidth,
+          speed: 22,
+          bounciness: 6,
+          useNativeDriver: true,
+        }).start();
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to triage token');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+      screenOpacity.setValue(0.25);
+      screenSlide.setValue(8);
+      setActiveTab(nextTab);
+      Animated.parallel([
+        Animated.timing(screenOpacity, {
+          toValue: 1,
+          duration: 220,
+          easing: Easing.out(Easing.cubic),
+          useNativeDriver: true,
+        }),
+        Animated.spring(screenSlide, {
+          toValue: 0,
+          speed: 20,
+          bounciness: 4,
+          useNativeDriver: true,
+        }),
+      ]).start();
+    },
+    [activeTab, dockWidth, indicatorX, screenOpacity, screenSlide]
+  );
 
-  // Load persisted LP Guards on startup
+  const handleDockLayout = (e: LayoutChangeEvent) => {
+    const w = e.nativeEvent.layout.width;
+    setDockWidth(w);
+    const idx = TABS.findIndex((t) => t.key === activeTab);
+    const slotWidth = (w - 12) / TABS.length;
+    indicatorX.setValue(idx * slotWidth);
+  };
+
+  const runTriage = useCallback(
+    async (rawInput: string) => {
+      switchTab('intercept');
+      setLoading(true);
+      setError(null);
+      try {
+        const result = await fetchTriageReport(rawInput);
+        setReport(result);
+        if (result.verdict === 'DANGER' || result.cloneShield.isPotentialClone) {
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        } else if (result.verdict === 'CAUTION') {
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        } else {
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to triage token');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [switchTab]
+  );
+
   useEffect(() => {
     loadGuards().then(setGuards);
   }, []);
 
-  // Listen for incoming Android Share Sheet intents (from X, Telegram, Chrome, etc.)
   useEffect(() => {
     if (!hasShareIntent) return;
     const sharedText = shareIntent.text || shareIntent.webUrl || '';
@@ -73,7 +136,6 @@ function InterceptAppInner() {
     resetShareIntent();
   }, [hasShareIntent, shareIntent, resetShareIntent, runTriage]);
 
-  // Listen for native Android push notification taps ("Emergency Sell" deep link)
   useEffect(() => {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const tokenAddress = response.notification.request.content.data?.tokenAddress;
@@ -125,15 +187,20 @@ function InterceptAppInner() {
     setGuards(next);
   }, []);
 
+  const slotWidth = dockWidth > 0 ? (dockWidth - 12) / TABS.length : 0;
+
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <StatusBar style="light" />
+      <StatusBar style="dark" />
 
-      {/* Header */}
+      {/* Calm Warm Header */}
       <View style={styles.header}>
-        <View>
-          <Text style={styles.brand}>INTERCEPT</Text>
-          <Text style={styles.brandSub}>Seeker Long-Tail Triage HUD</Text>
+        <View style={styles.brandRow}>
+          <View style={styles.brandDot} />
+          <View>
+            <Text style={styles.brand}>Intercept</Text>
+            <Text style={styles.brandSub}>Solana Long-Tail Companion</Text>
+          </View>
         </View>
         <WalletPill
           wallet={wallet}
@@ -143,8 +210,13 @@ function InterceptAppInner() {
         />
       </View>
 
-      {/* Main Content */}
-      <View style={styles.body}>
+      {/* Smooth Cross-Fading Screen Body */}
+      <Animated.View
+        style={[
+          styles.body,
+          { opacity: screenOpacity, transform: [{ translateY: screenSlide }] },
+        ]}
+      >
         {activeTab === 'intercept' ? (
           <InterceptScreen
             report={report}
@@ -165,30 +237,40 @@ function InterceptAppInner() {
             onInspectToken={runTriage}
           />
         )}
-      </View>
+      </Animated.View>
 
-      {/* Bottom Tab Bar */}
-      <View style={styles.tabBar}>
-        {(
-          [
-            { key: 'intercept', label: 'Intercept HUD' },
-            { key: 'radar', label: 'Megafilter Radar' },
-            { key: 'guards', label: `Guards (${guards.length})` },
-          ] as Array<{ key: TabKey; label: string }>
-        ).map((tab) => {
-          const active = activeTab === tab.key;
-          return (
-            <Pressable
-              key={tab.key}
-              onPress={() => setActiveTab(tab.key)}
-              style={[styles.tabItem, active && styles.tabItemActive]}
-            >
-              <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>
-                {tab.label}
-              </Text>
-            </Pressable>
-          );
-        })}
+      {/* Floating Headspace-Style Pill Dock with Sliding Spring Indicator */}
+      <View style={styles.dockOuter} pointerEvents="box-none">
+        <View style={styles.dock} onLayout={handleDockLayout}>
+          {slotWidth > 0 ? (
+            <Animated.View
+              style={[
+                styles.dockIndicator,
+                { width: slotWidth, transform: [{ translateX: indicatorX }] },
+              ]}
+            />
+          ) : null}
+
+          {TABS.map((tab) => {
+            const active = activeTab === tab.key;
+            const label =
+              tab.key === 'guards' && guards.length > 0
+                ? `${tab.label} (${guards.length})`
+                : tab.label;
+            return (
+              <SpringPressable
+                key={tab.key}
+                onPress={() => switchTab(tab.key)}
+                scaleTo={0.94}
+                style={styles.dockItem}
+              >
+                <Text style={[styles.dockLabel, active && styles.dockLabelActive]}>
+                  {label}
+                </Text>
+              </SpringPressable>
+            );
+          })}
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -213,52 +295,73 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: SPACING.md,
     paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    backgroundColor: COLORS.surface,
+    backgroundColor: COLORS.bg,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  brandDot: {
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    backgroundColor: COLORS.tangerine,
   },
   brand: {
-    color: COLORS.geckoLime,
-    fontSize: 18,
+    color: COLORS.textPrimary,
+    fontSize: 20,
     fontWeight: '900',
-    letterSpacing: 1.4,
+    letterSpacing: -0.5,
   },
   brandSub: {
     color: COLORS.textMuted,
-    fontSize: 10,
-    fontWeight: '700',
-    marginTop: 1,
+    fontSize: 11,
+    fontWeight: '600',
+    marginTop: -1,
   },
   body: {
     flex: 1,
   },
-  tabBar: {
-    flexDirection: 'row',
-    paddingHorizontal: SPACING.sm,
-    paddingVertical: 8,
-    gap: 8,
-    borderTopWidth: 1,
-    borderTopColor: COLORS.border,
-    backgroundColor: COLORS.surface,
-  },
-  tabItem: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: RADIUS.md,
+  dockOuter: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 18,
+    paddingHorizontal: 22,
     alignItems: 'center',
   },
-  tabItemActive: {
-    backgroundColor: 'rgba(141, 198, 63, 0.14)',
+  dock: {
+    width: '100%',
+    flexDirection: 'row',
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.pill,
+    padding: 6,
     borderWidth: 1,
-    borderColor: 'rgba(141, 198, 63, 0.4)',
+    borderColor: COLORS.border,
+    ...SHADOWS.floating,
   },
-  tabLabel: {
-    color: COLORS.textMuted,
-    fontSize: 12,
-    fontWeight: '700',
+  dockIndicator: {
+    position: 'absolute',
+    top: 6,
+    bottom: 6,
+    left: 6,
+    borderRadius: RADIUS.pill,
+    backgroundColor: COLORS.tangerine,
   },
-  tabLabelActive: {
-    color: COLORS.geckoLime,
+  dockItem: {
+    flex: 1,
+    paddingVertical: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dockLabel: {
+    color: COLORS.textSecondary,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  dockLabelActive: {
+    color: '#FFFFFF',
     fontWeight: '900',
   },
 });

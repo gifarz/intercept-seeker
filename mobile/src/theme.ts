@@ -1,39 +1,68 @@
 export const COLORS = {
-  bg: '#070A0F',
-  surface: '#0E141E',
-  surfaceElevated: '#141C2B',
-  surfaceOverlay: 'rgba(14, 20, 30, 0.96)',
-  border: '#1F2B3E',
-  borderGlow: 'rgba(141, 198, 63, 0.35)',
+  // Warm Headspace-inspired organic surfaces
+  bg: '#FAF6F0',
+  surface: '#FFFFFF',
+  surfaceSoft: '#F3ECE2',
+  surfaceTint: '#FFF4E6',
+  border: '#ECE3D7',
+  borderStrong: '#DFD3C3',
 
-  textPrimary: '#F3F7FC',
-  textSecondary: '#94A3B8',
-  textMuted: '#64748B',
+  // Warm charcoal ink hierarchy
+  textPrimary: '#262321',
+  textSecondary: '#6A635D',
+  textMuted: '#999088',
+  textInverse: '#FFFFFF',
 
-  geckoLime: '#8DC63F',
-  solanaTeal: '#14F195',
-  solanaPurple: '#9945FF',
+  // Signature organic accents
+  tangerine: '#F47D31',
+  tangerineSoft: '#FFF0E4',
+  sun: '#FFC845',
+  sunSoft: '#FFF8DF',
+  geckoLime: '#5EAE32',
+  geckoSoft: '#ECF8E5',
+  sky: '#3C82F6',
+  skySoft: '#EAF2FF',
+  lavender: '#7B61FF',
+  lavenderSoft: '#F1EEFF',
 
-  safe: '#14F195',
-  safeBg: 'rgba(20, 241, 149, 0.12)',
-  caution: '#F59E0B',
-  cautionBg: 'rgba(245, 158, 11, 0.14)',
-  danger: '#EF4444',
-  dangerBg: 'rgba(239, 68, 68, 0.14)',
+  // Semantic risk colors (calm, readable, high contrast)
+  safe: '#1F9D68',
+  safeBg: '#E6F7EF',
+  caution: '#D97706',
+  cautionBg: '#FEF3DC',
+  danger: '#E04347',
+  dangerBg: '#FDECEC',
 } as const;
 
 export const RADIUS = {
-  sm: 8,
-  md: 12,
-  lg: 16,
-  xl: 22,
+  sm: 12,
+  md: 18,
+  lg: 24,
+  xl: 28,
   pill: 999,
 } as const;
 
 export const SPACING = {
   xs: 4,
-  sm: 8,
-  md: 14,
-  lg: 20,
+  sm: 10,
+  md: 16,
+  lg: 22,
   xl: 28,
+} as const;
+
+export const SHADOWS = {
+  card: {
+    shadowColor: '#5B4636',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.06,
+    shadowRadius: 16,
+    elevation: 3,
+  },
+  floating: {
+    shadowColor: '#262321',
+    shadowOffset: { width: 0, height: 10 },
+    shadowOpacity: 0.12,
+    shadowRadius: 24,
+    elevation: 8,
+  },
 } as const;

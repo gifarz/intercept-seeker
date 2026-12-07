@@ -4,7 +4,6 @@ import {
   ActivityIndicator,
   Alert,
   Linking,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -12,9 +11,10 @@ import {
 import { fetchSwapTransaction } from '../api/client';
 import { WSOL_MINT } from '../config';
 import { shortenAddress, signAndSendSwapTransaction } from '../services/wallet';
-import { COLORS, RADIUS, SPACING } from '../theme';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type { TriageReport, WalletSession } from '../types';
 import { CoinGeckoAttribution } from './CoinGeckoAttribution';
+import { FadeSlideIn, ScoreRing, SpringPressable } from './Motion';
 import { SparklineChart } from './SparklineChart';
 
 interface Props {
@@ -60,12 +60,30 @@ export function TriageHudCard({
   const [lastTxSig, setLastTxSig] = useState<string | null>(null);
   const [guardArmed, setGuardArmed] = useState(false);
 
-  const verdictStyle =
+  const verdictMeta =
     report.verdict === 'SAFE'
-      ? { color: COLORS.safe, bg: COLORS.safeBg, label: 'SAFE' }
+      ? {
+          color: COLORS.safe,
+          bg: COLORS.safeBg,
+          track: '#CBEFD9',
+          headline: 'Steady & Liquid',
+          label: 'SAFE',
+        }
       : report.verdict === 'CAUTION'
-        ? { color: COLORS.caution, bg: COLORS.cautionBg, label: 'CAUTION' }
-        : { color: COLORS.danger, bg: COLORS.dangerBg, label: 'DANGER' };
+        ? {
+            color: COLORS.caution,
+            bg: COLORS.cautionBg,
+            track: '#FCE0A6',
+            headline: 'Pause & Check Signals',
+            label: 'CAUTION',
+          }
+        : {
+            color: COLORS.danger,
+            bg: COLORS.dangerBg,
+            track: '#F9C6C7',
+            headline: 'High Risk Detected',
+            label: 'DANGER',
+          };
 
   const handleQuickSwap = async () => {
     try {
@@ -123,269 +141,335 @@ export function TriageHudCard({
   };
 
   return (
-    <View style={styles.card}>
-      {/* Intercept Source Tag + Verdict */}
-      <View style={styles.topRow}>
-        <View style={styles.sourcePill}>
-          <Text style={styles.sourceText}>
-            INTERCEPTED • {report.parsedFrom.sourceApp.toUpperCase()}
-          </Text>
-        </View>
-        <View style={[styles.verdictPill, { backgroundColor: verdictStyle.bg, borderColor: verdictStyle.color }]}>
-          <Text style={[styles.verdictText, { color: verdictStyle.color }]}>
-            {verdictStyle.label} • {report.riskScore}/100
-          </Text>
-        </View>
-      </View>
+    <View style={styles.stack}>
+      {/* HERO VERDICT CARD */}
+      <FadeSlideIn delay={0}>
+        <View style={styles.heroCard}>
+          <View style={styles.topPills}>
+            <View style={styles.sourcePill}>
+              <Text style={styles.sourceText}>
+                From {report.parsedFrom.sourceApp}
+              </Text>
+            </View>
+            <View style={[styles.verdictChip, { backgroundColor: verdictMeta.bg }]}>
+              <Text style={[styles.verdictChipText, { color: verdictMeta.color }]}>
+                {verdictMeta.label} • {verdictMeta.headline}
+              </Text>
+            </View>
+          </View>
 
-      {/* Token Title & Price */}
-      <View style={styles.headerRow}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.symbol}>${report.symbol}</Text>
-          <Text style={styles.name} numberOfLines={1}>
-            {report.name} • {report.primaryPool.dexName}
-          </Text>
-          <Text style={styles.caText}>{shortenAddress(report.tokenAddress, 6)}</Text>
-        </View>
-        <View style={styles.priceBox}>
-          <Text style={styles.price}>{fmtPrice(report.priceUsd)}</Text>
-          <Text
-            style={[
-              styles.delta,
-              { color: report.priceChange1hPct >= 0 ? COLORS.solanaTeal : COLORS.danger },
-            ]}
-          >
-            1h {fmtPct(report.priceChange1hPct)} • 24h {fmtPct(report.priceChange24hPct)}
-          </Text>
-        </View>
-      </View>
-
-      {/* CLONE SHIELD ALERT */}
-      {report.cloneShield.isPotentialClone && report.cloneShield.canonicalPool ? (
-        <View style={styles.cloneAlert}>
-          <Text style={styles.cloneTitle}>CLONE SHIELD TRIGGERED</Text>
-          <Text style={styles.cloneBody}>{report.cloneShield.reason}</Text>
-          <Pressable
-            style={styles.cloneBtn}
-            onPress={() => onSwitchToken(report.cloneShield.canonicalPool!.baseTokenAddress)}
-          >
-            <Text style={styles.cloneBtnText}>
-              Switch to Canonical ${report.symbol} ({fmtUsd(report.cloneShield.canonicalPool.liquidityUsd)} LP)
-            </Text>
-          </Pressable>
-        </View>
-      ) : null}
-
-      {/* 5m OHLCV Sparkline */}
-      <View style={styles.chartBox}>
-        <View style={styles.chartHeader}>
-          <Text style={styles.sectionLabel}>5M ONCHAIN OHLCV</Text>
-          <Text style={styles.chartSub}>
-            Vol 1h {fmtUsd(report.volume1hUsd)} • 24h {fmtUsd(report.volume24hUsd)}
-          </Text>
-        </View>
-        <SparklineChart candles={report.sparkline} />
-      </View>
-
-      {/* Key Liquidity & Holder Metrics */}
-      <View style={styles.metricsGrid}>
-        <View style={styles.metricTile}>
-          <Text style={styles.metricLabel}>POOL LIQUIDITY</Text>
-          <Text style={styles.metricValue}>{fmtUsd(report.liquidityUsd)}</Text>
-          <Text style={styles.metricSub}>
-            {report.liquidityToFdvPct !== null ? `${report.liquidityToFdvPct}% of FDV` : 'Live Reserve'}
-          </Text>
-        </View>
-        <View style={styles.metricTile}>
-          <Text style={styles.metricLabel}>FDV / MCAP</Text>
-          <Text style={styles.metricValue}>{fmtUsd(report.fdvUsd ?? report.marketCapUsd)}</Text>
-          <Text style={styles.metricSub}>
-            {report.primaryPool.poolAgeHours !== null
-              ? `Pool Age ${report.primaryPool.poolAgeHours < 24 ? `${report.primaryPool.poolAgeHours.toFixed(1)}h` : `${Math.round(report.primaryPool.poolAgeHours / 24)}d`}`
-              : 'Solana DEX'}
-          </Text>
-        </View>
-        <View style={styles.metricTile}>
-          <Text style={styles.metricLabel}>TOP-10 HOLDERS</Text>
-          <Text
-            style={[
-              styles.metricValue,
-              report.holders.top10Pct !== null && report.holders.top10Pct >= 45
-                ? { color: COLORS.danger }
-                : null,
-            ]}
-          >
-            {report.holders.top10Pct !== null ? `${report.holders.top10Pct.toFixed(1)}%` : '—'}
-          </Text>
-          <Text style={styles.metricSub}>
-            {report.holders.count !== null ? `${report.holders.count.toLocaleString()} wallets` : 'Onchain info'}
-          </Text>
-        </View>
-        <View style={styles.metricTile}>
-          <Text style={styles.metricLabel}>1H ORDERFLOW</Text>
-          <Text style={styles.metricValue}>{Math.round(report.buyPressure1hPct)}% Buys</Text>
-          <Text style={styles.metricSub}>
-            {report.buys1h}B / {report.sells1h}S
-          </Text>
-        </View>
-      </View>
-
-      {/* Slippage / Exit Depth Reality Check */}
-      <View style={styles.block}>
-        <Text style={styles.sectionLabel}>REAL EXIT DEPTH (EST. SLIPPAGE)</Text>
-        <View style={styles.slipRow}>
-          {report.slippageTiers.map((tier) => {
-            const c =
-              tier.severity === 'high'
-                ? COLORS.danger
-                : tier.severity === 'medium'
-                  ? COLORS.caution
-                  : COLORS.safe;
-            return (
-              <View key={tier.tradeUsd} style={styles.slipPill}>
-                <Text style={styles.slipSize}>${tier.tradeUsd}</Text>
-                <Text style={[styles.slipImpact, { color: c }]}>{tier.priceImpactPct}%</Text>
-              </View>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* Triage Signals */}
-      <View style={styles.block}>
-        <Text style={styles.sectionLabel}>TRIAGE SIGNALS</Text>
-        {report.signals.map((sig) => {
-          const dotColor =
-            sig.level === 'danger'
-              ? COLORS.danger
-              : sig.level === 'warning'
-                ? COLORS.caution
-                : COLORS.safe;
-          return (
-            <View key={sig.id} style={styles.signalRow}>
-              <View style={[styles.signalDot, { backgroundColor: dotColor }]} />
-              <View style={{ flex: 1 }}>
-                <Text style={styles.signalLabel}>{sig.label}</Text>
-                <Text style={styles.signalDetail}>{sig.detail}</Text>
+          <View style={styles.heroBody}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.symbol}>${report.symbol}</Text>
+              <Text style={styles.name} numberOfLines={1}>
+                {report.name} · {report.primaryPool.dexName}
+              </Text>
+              <Text style={styles.price}>{fmtPrice(report.priceUsd)}</Text>
+              <View style={styles.deltaRow}>
+                <View
+                  style={[
+                    styles.deltaPill,
+                    {
+                      backgroundColor:
+                        report.priceChange1hPct >= 0 ? COLORS.safeBg : COLORS.dangerBg,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.deltaText,
+                      {
+                        color:
+                          report.priceChange1hPct >= 0 ? COLORS.safe : COLORS.danger,
+                      },
+                    ]}
+                  >
+                    1h {fmtPct(report.priceChange1hPct)}
+                  </Text>
+                </View>
+                <View style={[styles.deltaPill, { backgroundColor: COLORS.surfaceSoft }]}>
+                  <Text style={[styles.deltaText, { color: COLORS.textSecondary }]}>
+                    24h {fmtPct(report.priceChange24hPct)}
+                  </Text>
+                </View>
               </View>
             </View>
-          );
-        })}
-      </View>
 
-      {/* 1-Tap MWA Quick Swap */}
-      <View style={styles.swapBox}>
-        <View style={styles.swapHeader}>
-          <Text style={styles.sectionLabel}>1-TAP MWA SWAP (JUPITER)</Text>
-          <View style={styles.amountTabs}>
-            {SWAP_AMOUNTS_SOL.map((amt) => (
-              <Pressable
-                key={amt}
-                onPress={() => setSelectedSol(amt)}
-                style={[styles.amtBtn, selectedSol === amt && styles.amtBtnActive]}
-              >
-                <Text style={[styles.amtText, selectedSol === amt && styles.amtTextActive]}>
-                  {amt} SOL
+            {/* Animated Risk Score Ring */}
+            <View style={styles.ringWrap}>
+              <ScoreRing
+                score={report.riskScore}
+                color={verdictMeta.color}
+                trackColor={verdictMeta.track}
+                size={74}
+              />
+              <View style={styles.ringCenter}>
+                <Text style={[styles.ringScore, { color: verdictMeta.color }]}>
+                  {report.riskScore}
                 </Text>
-              </Pressable>
-            ))}
+                <Text style={styles.ringCaption}>score</Text>
+              </View>
+            </View>
+          </View>
+
+          {/* CLONE SHIELD CALLOUT */}
+          {report.cloneShield.isPotentialClone && report.cloneShield.canonicalPool ? (
+            <View style={styles.cloneCard}>
+              <Text style={styles.cloneTitle}>Clone Shield Alert</Text>
+              <Text style={styles.cloneBody}>{report.cloneShield.reason}</Text>
+              <SpringPressable
+                style={styles.cloneBtn}
+                onPress={() => onSwitchToken(report.cloneShield.canonicalPool!.baseTokenAddress)}
+              >
+                <Text style={styles.cloneBtnText}>
+                  Switch to Canonical ${report.symbol} ({fmtUsd(report.cloneShield.canonicalPool.liquidityUsd)} LP)
+                </Text>
+              </SpringPressable>
+            </View>
+          ) : null}
+
+          {/* 5m Sparkline */}
+          <View style={styles.chartSection}>
+            <View style={styles.chartHeader}>
+              <Text style={styles.sectionKicker}>5-Minute Pulse</Text>
+              <Text style={styles.chartMeta}>
+                Vol 1h {fmtUsd(report.volume1hUsd)} · 24h {fmtUsd(report.volume24hUsd)}
+              </Text>
+            </View>
+            <SparklineChart candles={report.sparkline} />
           </View>
         </View>
+      </FadeSlideIn>
 
-        <View style={styles.actionRow}>
-          <Pressable
-            onPress={handleQuickSwap}
-            disabled={swapping}
-            style={[styles.primaryAction, swapping && { opacity: 0.65 }]}
-          >
-            {swapping ? (
-              <ActivityIndicator color={COLORS.bg} size="small" />
-            ) : (
-              <Text style={styles.primaryActionText}>
-                {wallet ? `Buy ${selectedSol} SOL` : `Connect & Buy ${selectedSol} SOL`}
-              </Text>
-            )}
-          </Pressable>
-
-          <Pressable
-            onPress={handleArmGuard}
-            disabled={arming}
-            style={[styles.guardAction, guardArmed && styles.guardActionArmed]}
-          >
-            <Text style={[styles.guardActionText, guardArmed && { color: COLORS.solanaTeal }]}>
-              {guardArmed ? 'LP Guard Armed' : 'Arm LP Guard'}
+      {/* SOFT METRIC TILES */}
+      <FadeSlideIn delay={80}>
+        <View style={styles.metricsGrid}>
+          <View style={[styles.metricCard, { backgroundColor: COLORS.geckoSoft }]}>
+            <Text style={styles.metricLabel}>Pool Liquidity</Text>
+            <Text style={styles.metricValue}>{fmtUsd(report.liquidityUsd)}</Text>
+            <Text style={styles.metricSub}>
+              {report.liquidityToFdvPct !== null
+                ? `${report.liquidityToFdvPct}% of FDV`
+                : 'Active DEX reserve'}
             </Text>
-          </Pressable>
+          </View>
+
+          <View style={[styles.metricCard, { backgroundColor: COLORS.skySoft }]}>
+            <Text style={styles.metricLabel}>Valuation (FDV)</Text>
+            <Text style={styles.metricValue}>{fmtUsd(report.fdvUsd ?? report.marketCapUsd)}</Text>
+            <Text style={styles.metricSub}>
+              {report.primaryPool.poolAgeHours !== null
+                ? `Age ${report.primaryPool.poolAgeHours < 24 ? `${report.primaryPool.poolAgeHours.toFixed(1)}h` : `${Math.round(report.primaryPool.poolAgeHours / 24)}d`}`
+                : 'Solana Onchain'}
+            </Text>
+          </View>
+
+          <View style={[styles.metricCard, { backgroundColor: COLORS.sunSoft }]}>
+            <Text style={styles.metricLabel}>Top-10 Holders</Text>
+            <Text
+              style={[
+                styles.metricValue,
+                report.holders.top10Pct !== null && report.holders.top10Pct >= 45
+                  ? { color: COLORS.danger }
+                  : null,
+              ]}
+            >
+              {report.holders.top10Pct !== null ? `${report.holders.top10Pct.toFixed(1)}%` : '—'}
+            </Text>
+            <Text style={styles.metricSub}>
+              {report.holders.count !== null
+                ? `${report.holders.count.toLocaleString()} wallets`
+                : 'Supply share'}
+            </Text>
+          </View>
+
+          <View style={[styles.metricCard, { backgroundColor: COLORS.lavenderSoft }]}>
+            <Text style={styles.metricLabel}>1h Orderflow</Text>
+            <Text style={styles.metricValue}>{Math.round(report.buyPressure1hPct)}% Buys</Text>
+            <View style={styles.flowBarTrack}>
+              <View
+                style={[
+                  styles.flowBarFill,
+                  { width: `${Math.max(8, Math.min(92, report.buyPressure1hPct))}%` },
+                ]}
+              />
+            </View>
+            <Text style={styles.metricSub}>
+              {report.buys1h} buys · {report.sells1h} sells
+            </Text>
+          </View>
         </View>
+      </FadeSlideIn>
 
-        {lastTxSig ? (
-          <Pressable
-            onPress={() => Linking.openURL(`https://solscan.io/tx/${lastTxSig}`)}
-            style={styles.txReceipt}
-          >
-            <Text style={styles.txReceiptText}>
-              Confirmed on Solana • View on Solscan ({shortenAddress(lastTxSig, 6)}) →
-            </Text>
-          </Pressable>
-        ) : null}
-      </View>
+      {/* EXIT DEPTH + SIGNALS CARD */}
+      <FadeSlideIn delay={150}>
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>Exit Depth Simulator</Text>
+          <Text style={styles.cardSub}>Estimated price impact if you sell right now</Text>
+          <View style={styles.slipRow}>
+            {report.slippageTiers.map((tier) => {
+              const palette =
+                tier.severity === 'high'
+                  ? { color: COLORS.danger, bg: COLORS.dangerBg }
+                  : tier.severity === 'medium'
+                    ? { color: COLORS.caution, bg: COLORS.cautionBg }
+                    : { color: COLORS.safe, bg: COLORS.safeBg };
+              return (
+                <View key={tier.tradeUsd} style={[styles.slipTile, { backgroundColor: palette.bg }]}>
+                  <Text style={styles.slipSize}>${tier.tradeUsd}</Text>
+                  <Text style={[styles.slipImpact, { color: palette.color }]}>
+                    {tier.priceImpactPct}%
+                  </Text>
+                </View>
+              );
+            })}
+          </View>
 
-      <CoinGeckoAttribution apiMode={report.apiMode} compact />
+          <View style={styles.divider} />
+
+          <Text style={styles.cardTitle}>What We Found</Text>
+          <View style={styles.signalsList}>
+            {report.signals.map((sig) => {
+              const dot =
+                sig.level === 'danger'
+                  ? COLORS.danger
+                  : sig.level === 'warning'
+                    ? COLORS.caution
+                    : COLORS.safe;
+              return (
+                <View key={sig.id} style={styles.signalRow}>
+                  <View style={[styles.signalDot, { backgroundColor: dot }]} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.signalLabel}>{sig.label}</Text>
+                    <Text style={styles.signalDetail}>{sig.detail}</Text>
+                  </View>
+                </View>
+              );
+            })}
+          </View>
+        </View>
+      </FadeSlideIn>
+
+      {/* 1-TAP MWA ACTION CARD */}
+      <FadeSlideIn delay={220}>
+        <View style={[styles.card, styles.actionCard]}>
+          <View style={styles.swapTop}>
+            <View>
+              <Text style={styles.cardTitle}>Quick Action</Text>
+              <Text style={styles.cardSub}>Sign safely via Solana Mobile Wallet</Text>
+            </View>
+            <View style={styles.amountGroup}>
+              {SWAP_AMOUNTS_SOL.map((amt) => {
+                const active = selectedSol === amt;
+                return (
+                  <SpringPressable
+                    key={amt}
+                    onPress={() => setSelectedSol(amt)}
+                    style={[styles.amtPill, active && styles.amtPillActive]}
+                  >
+                    <Text style={[styles.amtText, active && styles.amtTextActive]}>
+                      {amt}
+                    </Text>
+                  </SpringPressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.ctaRow}>
+            <SpringPressable
+              onPress={handleQuickSwap}
+              disabled={swapping}
+              style={[styles.primaryCta, swapping && { opacity: 0.65 }]}
+            >
+              {swapping ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.primaryCtaText}>
+                  {wallet ? `Swap ${selectedSol} SOL` : `Connect & Swap ${selectedSol} SOL`}
+                </Text>
+              )}
+            </SpringPressable>
+
+            <SpringPressable
+              onPress={handleArmGuard}
+              disabled={arming}
+              style={[styles.guardCta, guardArmed && styles.guardCtaArmed]}
+            >
+              <Text style={[styles.guardCtaText, guardArmed && { color: COLORS.safe }]}>
+                {guardArmed ? 'Guarded ✓' : 'Arm Guard'}
+              </Text>
+            </SpringPressable>
+          </View>
+
+          {lastTxSig ? (
+            <SpringPressable
+              onPress={() => Linking.openURL(`https://solscan.io/tx/${lastTxSig}`)}
+              style={styles.txReceipt}
+            >
+              <Text style={styles.txReceiptText}>
+                Confirmed on Solana · View receipt ({shortenAddress(lastTxSig, 5)}) →
+              </Text>
+            </SpringPressable>
+          ) : null}
+
+          <CoinGeckoAttribution apiMode={report.apiMode} compact />
+        </View>
+      </FadeSlideIn>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
+  stack: {
+    gap: 14,
+  },
+  heroCard: {
     backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
+    padding: SPACING.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: SPACING.md,
-    gap: SPACING.md,
+    gap: 16,
+    ...SHADOWS.card,
   },
-  topRow: {
+  topPills: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 8,
+    flexWrap: 'wrap',
   },
   sourcePill: {
-    backgroundColor: COLORS.surfaceElevated,
-    paddingHorizontal: 10,
+    backgroundColor: COLORS.surfaceSoft,
+    paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: RADIUS.pill,
-    borderWidth: 1,
-    borderColor: COLORS.border,
   },
   sourceText: {
     color: COLORS.textSecondary,
-    fontSize: 10,
+    fontSize: 11,
     fontWeight: '700',
-    letterSpacing: 0.6,
   },
-  verdictPill: {
-    paddingHorizontal: 11,
+  verdictChip: {
+    paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: RADIUS.pill,
-    borderWidth: 1,
   },
-  verdictText: {
+  verdictChipText: {
     fontSize: 11,
     fontWeight: '800',
-    letterSpacing: 0.6,
   },
-  headerRow: {
+  heroBody: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    gap: 12,
+    alignItems: 'center',
+    gap: 14,
   },
   symbol: {
     color: COLORS.textPrimary,
-    fontSize: 26,
+    fontSize: 28,
     fontWeight: '900',
-    letterSpacing: -0.5,
+    letterSpacing: -0.7,
   },
   name: {
     color: COLORS.textSecondary,
@@ -393,242 +477,290 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     marginTop: 2,
   },
-  caText: {
-    color: COLORS.textMuted,
-    fontSize: 11,
-    marginTop: 3,
-    fontFamily: 'monospace',
-  },
-  priceBox: {
-    alignItems: 'flex-end',
-  },
   price: {
     color: COLORS.textPrimary,
-    fontSize: 20,
+    fontSize: 22,
+    fontWeight: '800',
+    marginTop: 10,
+    letterSpacing: -0.4,
+  },
+  deltaRow: {
+    flexDirection: 'row',
+    gap: 6,
+    marginTop: 6,
+  },
+  deltaPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+  },
+  deltaText: {
+    fontSize: 11,
     fontWeight: '800',
   },
-  delta: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginTop: 3,
+  ringWrap: {
+    width: 74,
+    height: 74,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  cloneAlert: {
+  ringCenter: {
+    position: 'absolute',
+    alignItems: 'center',
+  },
+  ringScore: {
+    fontSize: 20,
+    fontWeight: '900',
+    lineHeight: 22,
+  },
+  ringCaption: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: COLORS.textMuted,
+  },
+  cloneCard: {
     backgroundColor: COLORS.dangerBg,
-    borderColor: COLORS.danger,
-    borderWidth: 1,
-    borderRadius: RADIUS.md,
+    borderRadius: RADIUS.lg,
     padding: SPACING.md,
-    gap: 6,
+    gap: 8,
   },
   cloneTitle: {
     color: COLORS.danger,
-    fontSize: 12,
+    fontSize: 14,
     fontWeight: '900',
-    letterSpacing: 0.7,
   },
   cloneBody: {
     color: COLORS.textPrimary,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 19,
   },
   cloneBtn: {
-    marginTop: 4,
     backgroundColor: COLORS.danger,
-    paddingVertical: 9,
-    paddingHorizontal: 12,
-    borderRadius: RADIUS.sm,
+    borderRadius: RADIUS.pill,
+    paddingVertical: 11,
+    paddingHorizontal: 16,
     alignItems: 'center',
+    marginTop: 2,
   },
   cloneBtnText: {
     color: '#FFFFFF',
-    fontSize: 12,
+    fontSize: 13,
     fontWeight: '800',
   },
-  chartBox: {
-    backgroundColor: COLORS.bg,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    padding: SPACING.sm,
-    gap: 6,
+  chartSection: {
+    gap: 8,
   },
   chartHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
   },
-  chartSub: {
+  sectionKicker: {
+    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '800',
+  },
+  chartMeta: {
     color: COLORS.textMuted,
     fontSize: 11,
     fontWeight: '600',
   },
-  sectionLabel: {
-    color: COLORS.textMuted,
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.8,
-  },
   metricsGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 8,
+    gap: 10,
   },
-  metricTile: {
-    width: '48.5%',
-    backgroundColor: COLORS.surfaceElevated,
-    borderRadius: RADIUS.md,
-    padding: 11,
-    borderWidth: 1,
-    borderColor: COLORS.border,
+  metricCard: {
+    width: '48.4%',
+    borderRadius: RADIUS.lg,
+    padding: 16,
+    gap: 4,
   },
   metricLabel: {
-    color: COLORS.textMuted,
-    fontSize: 10,
+    color: COLORS.textSecondary,
+    fontSize: 12,
     fontWeight: '700',
-    letterSpacing: 0.5,
   },
   metricValue: {
     color: COLORS.textPrimary,
-    fontSize: 16,
-    fontWeight: '800',
-    marginTop: 4,
+    fontSize: 19,
+    fontWeight: '900',
+    letterSpacing: -0.3,
+    marginTop: 2,
   },
   metricSub: {
     color: COLORS.textSecondary,
     fontSize: 11,
-    marginTop: 2,
+    fontWeight: '600',
   },
-  block: {
-    gap: 8,
+  flowBarTrack: {
+    height: 6,
+    borderRadius: 3,
+    backgroundColor: 'rgba(123, 97, 255, 0.18)',
+    overflow: 'hidden',
+    marginVertical: 4,
+  },
+  flowBarFill: {
+    height: '100%',
+    borderRadius: 3,
+    backgroundColor: COLORS.lavender,
+  },
+  card: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    gap: 10,
+    ...SHADOWS.card,
+  },
+  cardTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 16,
+    fontWeight: '900',
+    letterSpacing: -0.2,
+  },
+  cardSub: {
+    color: COLORS.textSecondary,
+    fontSize: 12,
+    marginTop: -4,
   },
   slipRow: {
     flexDirection: 'row',
     gap: 8,
+    marginTop: 4,
   },
-  slipPill: {
+  slipTile: {
     flex: 1,
-    backgroundColor: COLORS.surfaceElevated,
-    borderRadius: RADIUS.sm,
-    paddingVertical: 8,
+    borderRadius: RADIUS.md,
+    paddingVertical: 11,
     alignItems: 'center',
-    borderWidth: 1,
-    borderColor: COLORS.border,
+    gap: 2,
   },
   slipSize: {
-    color: COLORS.textMuted,
+    color: COLORS.textSecondary,
     fontSize: 11,
     fontWeight: '700',
   },
   slipImpact: {
-    fontSize: 13,
-    fontWeight: '800',
-    marginTop: 2,
+    fontSize: 14,
+    fontWeight: '900',
+  },
+  divider: {
+    height: 1,
+    backgroundColor: COLORS.border,
+    marginVertical: 6,
+  },
+  signalsList: {
+    gap: 10,
   },
   signalRow: {
     flexDirection: 'row',
     alignItems: 'flex-start',
-    gap: 9,
-    backgroundColor: COLORS.surfaceElevated,
-    padding: 10,
-    borderRadius: RADIUS.sm,
+    gap: 11,
+    backgroundColor: COLORS.bg,
+    padding: 12,
+    borderRadius: RADIUS.md,
   },
   signalDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    marginTop: 5,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    marginTop: 4,
   },
   signalLabel: {
     color: COLORS.textPrimary,
     fontSize: 13,
-    fontWeight: '700',
+    fontWeight: '800',
   },
   signalDetail: {
     color: COLORS.textSecondary,
     fontSize: 12,
     marginTop: 2,
-    lineHeight: 16,
+    lineHeight: 17,
   },
-  swapBox: {
-    backgroundColor: COLORS.bg,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.borderGlow,
-    padding: SPACING.md,
-    gap: 10,
+  actionCard: {
+    backgroundColor: COLORS.surfaceTint,
+    borderColor: '#F7DFC6',
   },
-  swapHeader: {
+  swapTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
-  amountTabs: {
+  amountGroup: {
     flexDirection: 'row',
     gap: 6,
   },
-  amtBtn: {
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    borderRadius: RADIUS.sm,
-    backgroundColor: COLORS.surfaceElevated,
+  amtPill: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 11,
+    paddingVertical: 6,
     borderWidth: 1,
     borderColor: COLORS.border,
   },
-  amtBtnActive: {
-    borderColor: COLORS.solanaTeal,
-    backgroundColor: 'rgba(20, 241, 149, 0.14)',
+  amtPillActive: {
+    backgroundColor: COLORS.textPrimary,
+    borderColor: COLORS.textPrimary,
   },
   amtText: {
     color: COLORS.textSecondary,
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 12,
+    fontWeight: '800',
   },
   amtTextActive: {
-    color: COLORS.solanaTeal,
+    color: '#FFFFFF',
   },
-  actionRow: {
+  ctaRow: {
     flexDirection: 'row',
-    gap: 8,
+    gap: 10,
+    marginTop: 4,
   },
-  primaryAction: {
-    flex: 1.4,
-    backgroundColor: COLORS.solanaTeal,
-    borderRadius: RADIUS.md,
-    paddingVertical: 13,
+  primaryCta: {
+    flex: 1.5,
+    backgroundColor: COLORS.tangerine,
+    borderRadius: RADIUS.pill,
+    paddingVertical: 15,
     alignItems: 'center',
     justifyContent: 'center',
+    ...SHADOWS.card,
   },
-  primaryActionText: {
-    color: '#06110D',
+  primaryCtaText: {
+    color: '#FFFFFF',
     fontSize: 14,
     fontWeight: '900',
   },
-  guardAction: {
+  guardCta: {
     flex: 1,
-    backgroundColor: COLORS.surfaceElevated,
-    borderRadius: RADIUS.md,
+    backgroundColor: '#FFFFFF',
+    borderRadius: RADIUS.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    paddingVertical: 13,
+    borderColor: COLORS.borderStrong,
+    paddingVertical: 15,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  guardActionArmed: {
-    borderColor: COLORS.solanaTeal,
-    backgroundColor: 'rgba(20, 241, 149, 0.1)',
+  guardCtaArmed: {
+    backgroundColor: COLORS.safeBg,
+    borderColor: '#BEEAD5',
   },
-  guardActionText: {
+  guardCtaText: {
     color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '800',
   },
   txReceipt: {
-    paddingTop: 4,
+    backgroundColor: COLORS.safeBg,
+    borderRadius: RADIUS.pill,
+    paddingVertical: 9,
+    paddingHorizontal: 14,
     alignItems: 'center',
   },
   txReceiptText: {
-    color: COLORS.solanaTeal,
+    color: COLORS.safe,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '800',
   },
 });

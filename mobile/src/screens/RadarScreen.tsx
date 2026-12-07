@@ -1,8 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -11,17 +9,18 @@ import {
 } from 'react-native';
 import { fetchRadarPools } from '../api/client';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
-import { COLORS, RADIUS, SPACING } from '../theme';
+import { BreathingOrb, FadeSlideIn, SpringPressable } from '../components/Motion';
+import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
 import type { PoolSummary, RadarRecipeId, RadarResponse } from '../types';
 
 interface Props {
   onSelectToken: (tokenAddress: string) => void;
 }
 
-const RECIPES: Array<{ id: RadarRecipeId; label: string }> = [
-  { id: 'fresh_organic', label: 'Fresh <24h' },
-  { id: 'high_liq_movers', label: 'Deep Movers' },
-  { id: 'dip_reversals', label: 'Dip Reversals' },
+const RECIPES: Array<{ id: RadarRecipeId; label: string; tint: string; activeText: string }> = [
+  { id: 'fresh_organic', label: 'Fresh <24h', tint: COLORS.tangerineSoft, activeText: '#B84E0A' },
+  { id: 'high_liq_movers', label: 'Deep Movers', tint: COLORS.geckoSoft, activeText: '#346918' },
+  { id: 'dip_reversals', label: 'Dip Reversals', tint: COLORS.lavenderSoft, activeText: '#4E35CC' },
 ];
 
 function fmtUsd(val: number): string {
@@ -65,68 +64,93 @@ export function RadarScreen({ onSelectToken }: Props) {
     <ScrollView
       style={styles.scroll}
       contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
           onRefresh={() => load(recipe, true)}
-          tintColor={COLORS.geckoLime}
+          tintColor={COLORS.tangerine}
         />
       }
     >
-      <View style={styles.header}>
-        <Text style={styles.title}>Megafilter Radar</Text>
-        <Text style={styles.subtitle}>
-          Tap any Solana long-tail pool to launch instant Clone Shield & Exit Depth triage.
-        </Text>
-      </View>
+      <FadeSlideIn delay={0}>
+        <View style={styles.heroBanner}>
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.title}>Megafilter Radar</Text>
+            <Text style={styles.subtitle}>
+              Curated Solana long-tail pools. Tap any card to run instant Clone Shield triage.
+            </Text>
+          </View>
+          <BreathingOrb size={58} color={COLORS.sun} ringColor="#FFF0B8" mood="happy" />
+        </View>
+      </FadeSlideIn>
 
       <View style={styles.tabsRow}>
-        {RECIPES.map((r) => (
-          <Pressable
-            key={r.id}
-            onPress={() => setRecipe(r.id)}
-            style={[styles.recipeTab, recipe === r.id && styles.recipeTabActive]}
-          >
-            <Text style={[styles.recipeText, recipe === r.id && styles.recipeTextActive]}>
-              {r.label}
-            </Text>
-          </Pressable>
-        ))}
+        {RECIPES.map((r) => {
+          const active = recipe === r.id;
+          return (
+            <SpringPressable
+              key={r.id}
+              onPress={() => setRecipe(r.id)}
+              style={[
+                styles.recipePill,
+                active && { backgroundColor: r.tint, borderColor: 'transparent' },
+              ]}
+            >
+              <Text style={[styles.recipeText, active && { color: r.activeText }]}>
+                {r.label}
+              </Text>
+            </SpringPressable>
+          );
+        })}
       </View>
 
       {loading ? (
-        <View style={styles.centerBox}>
-          <ActivityIndicator size="large" color={COLORS.geckoLime} />
-          <Text style={styles.centerText}>Querying CoinGecko Solana pools…</Text>
+        <View style={styles.loadingCard}>
+          <BreathingOrb size={72} color={COLORS.geckoLime} ringColor={COLORS.geckoSoft} scanning />
+          <Text style={styles.loadingTitle}>Scanning Solana pools…</Text>
         </View>
       ) : error ? (
-        <View style={styles.centerBox}>
+        <View style={styles.loadingCard}>
           <Text style={styles.errorText}>{error}</Text>
         </View>
       ) : (
         <View style={styles.list}>
-          {(data?.pools ?? []).map((pool) => {
+          {(data?.pools ?? []).map((pool, index) => {
             const isUp = pool.priceChange24hPct >= 0;
             return (
-              <Pressable
-                key={pool.poolAddress}
-                style={styles.poolRow}
-                onPress={() => handleTapPool(pool)}
-              >
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.pairText}>{pool.pairName}</Text>
-                  <Text style={styles.dexText}>
-                    {pool.dexName} • LP {fmtUsd(pool.liquidityUsd)} • 24h Vol {fmtUsd(pool.volume24hUsd)}
-                  </Text>
-                </View>
-                <View style={styles.rightCol}>
-                  <Text style={[styles.pctText, { color: isUp ? COLORS.solanaTeal : COLORS.danger }]}>
-                    {isUp ? '+' : ''}
-                    {pool.priceChange24hPct.toFixed(1)}%
-                  </Text>
-                  <Text style={styles.triageHint}>Triage →</Text>
-                </View>
-              </Pressable>
+              <FadeSlideIn key={pool.poolAddress} delay={Math.min(index * 45, 320)}>
+                <SpringPressable
+                  style={styles.poolCard}
+                  onPress={() => handleTapPool(pool)}
+                >
+                  <View style={styles.avatar}>
+                    <Text style={styles.avatarText}>
+                      {pool.baseSymbol.slice(0, 2).toUpperCase()}
+                    </Text>
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.pairText}>{pool.pairName}</Text>
+                    <Text style={styles.dexText}>
+                      {pool.dexName} · LP {fmtUsd(pool.liquidityUsd)} · Vol {fmtUsd(pool.volume24hUsd)}
+                    </Text>
+                  </View>
+                  <View style={styles.rightCol}>
+                    <View
+                      style={[
+                        styles.pctPill,
+                        { backgroundColor: isUp ? COLORS.safeBg : COLORS.dangerBg },
+                      ]}
+                    >
+                      <Text style={[styles.pctText, { color: isUp ? COLORS.safe : COLORS.danger }]}>
+                        {isUp ? '+' : ''}
+                        {pool.priceChange24hPct.toFixed(1)}%
+                      </Text>
+                    </View>
+                    <Text style={styles.triageHint}>Inspect →</Text>
+                  </View>
+                </SpringPressable>
+              </FadeSlideIn>
             );
           })}
         </View>
@@ -144,55 +168,63 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: SPACING.md,
-    gap: SPACING.md,
-    paddingBottom: 36,
+    gap: 14,
+    paddingBottom: 112,
   },
-  header: {
-    gap: 4,
+  heroBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
+    padding: SPACING.lg,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
   },
   title: {
     color: COLORS.textPrimary,
-    fontSize: 20,
+    fontSize: 22,
     fontWeight: '900',
+    letterSpacing: -0.4,
   },
   subtitle: {
     color: COLORS.textSecondary,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 18,
   },
   tabsRow: {
     flexDirection: 'row',
     gap: 8,
   },
-  recipeTab: {
+  recipePill: {
     flex: 1,
-    paddingVertical: 10,
-    borderRadius: RADIUS.md,
+    paddingVertical: 11,
+    borderRadius: RADIUS.pill,
     backgroundColor: COLORS.surface,
     borderWidth: 1,
     borderColor: COLORS.border,
     alignItems: 'center',
-  },
-  recipeTabActive: {
-    borderColor: COLORS.geckoLime,
-    backgroundColor: 'rgba(141, 198, 63, 0.14)',
   },
   recipeText: {
     color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '800',
   },
-  recipeTextActive: {
-    color: COLORS.geckoLime,
-  },
-  centerBox: {
+  loadingCard: {
+    backgroundColor: COLORS.surface,
+    borderRadius: RADIUS.xl,
     padding: SPACING.xl,
     alignItems: 'center',
     gap: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    ...SHADOWS.card,
   },
-  centerText: {
-    color: COLORS.textSecondary,
-    fontSize: 13,
+  loadingTitle: {
+    color: COLORS.textPrimary,
+    fontSize: 15,
+    fontWeight: '800',
   },
   errorText: {
     color: COLORS.danger,
@@ -202,38 +234,57 @@ const styles = StyleSheet.create({
   list: {
     gap: 10,
   },
-  poolRow: {
+  poolCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
     backgroundColor: COLORS.surface,
-    borderRadius: RADIUS.lg,
+    borderRadius: RADIUS.xl,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 14,
-    gap: 10,
+    padding: 15,
+    gap: 12,
+    ...SHADOWS.card,
+  },
+  avatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.surfaceSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    color: COLORS.textPrimary,
+    fontSize: 14,
+    fontWeight: '900',
   },
   pairText: {
     color: COLORS.textPrimary,
     fontSize: 15,
-    fontWeight: '800',
+    fontWeight: '900',
   },
   dexText: {
     color: COLORS.textSecondary,
     fontSize: 11,
     marginTop: 3,
+    fontWeight: '600',
   },
   rightCol: {
     alignItems: 'flex-end',
+    gap: 5,
+  },
+  pctPill: {
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
   },
   pctText: {
-    fontSize: 14,
-    fontWeight: '800',
+    fontSize: 12,
+    fontWeight: '900',
   },
   triageHint: {
-    color: COLORS.geckoLime,
+    color: COLORS.tangerine,
     fontSize: 11,
-    fontWeight: '700',
-    marginTop: 3,
+    fontWeight: '800',
   },
 });
