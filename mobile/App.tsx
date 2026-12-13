@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { fetchTriageReport } from './src/api/client';
+import { BrandLogo } from './src/components/BrandLogo';
 import {
   GuardIcon,
   InterceptIcon,
@@ -22,6 +23,7 @@ import {
 } from './src/components/DockIcons';
 import { LaunchSplash } from './src/components/LaunchSplash';
 import { SpringPressable } from './src/components/Motion';
+import { WalletDetailsModal } from './src/components/WalletDetailsModal';
 import { WalletPill } from './src/components/WalletPill';
 import { GuardsScreen } from './src/screens/GuardsScreen';
 import { InterceptScreen } from './src/screens/InterceptScreen';
@@ -56,6 +58,7 @@ function InterceptAppInner() {
 
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [connectingWallet, setConnectingWallet] = useState(false);
+  const [walletModalVisible, setWalletModalVisible] = useState(false);
   const [guards, setGuards] = useState<LiquidityGuard[]>([]);
   const [pendingWalletAddress, setPendingWalletAddress] = useState<string | null>(null);
   const [showSplash, setShowSplash] = useState(true);
@@ -216,17 +219,17 @@ function InterceptAppInner() {
       {/* Calm Warm Header */}
       <View style={styles.header}>
         <View style={styles.brandRow}>
-          <View style={styles.brandDot} />
+          <BrandLogo size={38} />
           <View>
             <Text style={styles.brand}>Intercept</Text>
-            <Text style={styles.brandSub}>Solana Long-Tail Companion</Text>
+            <Text style={styles.brandSub}>Solana Long-Tail Guard</Text>
           </View>
         </View>
         <WalletPill
           wallet={wallet}
           connecting={connectingWallet}
           onConnect={handleConnectWallet}
-          onDisconnect={handleDisconnectWallet}
+          onOpenDetails={() => setWalletModalVisible(true)}
         />
       </View>
 
@@ -314,6 +317,15 @@ function InterceptAppInner() {
         </View>
       </View>
 
+      {/* Wallet Details Bottom Sheet */}
+      <WalletDetailsModal
+        visible={walletModalVisible}
+        wallet={wallet}
+        onClose={() => setWalletModalVisible(false)}
+        onViewPortfolio={handleInspectWallet}
+        onDisconnect={handleDisconnectWallet}
+      />
+
       {/* Initial Animated Launch Splash */}
       {showSplash ? <LaunchSplash onFinish={() => setShowSplash(false)} /> : null}
     </SafeAreaView>
@@ -345,12 +357,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-  },
-  brandDot: {
-    width: 14,
-    height: 14,
-    borderRadius: 7,
-    backgroundColor: COLORS.tangerine,
   },
   brand: {
     color: COLORS.textPrimary,

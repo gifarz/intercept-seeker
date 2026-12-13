@@ -3,6 +3,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { WSOL_MINT } from '../config';
 import { COLORS, RADIUS, SHADOWS } from '../theme';
+import { BrandLogo } from './BrandLogo';
+import { CoinGeckoMark } from './CoinGeckoAttribution';
 import { BreathingOrb, SpringPressable } from './Motion';
 
 interface Props {
@@ -189,8 +191,11 @@ export function LaunchSplash({ onFinish }: Props) {
         </Animated.View>
 
         <Animated.View style={[styles.copyBox, { opacity: textOpacity }]}>
-          <View style={styles.gmBadge}>
-            <Text style={styles.gmBadgeText}>INTERCEPT · SOLANA SEEKER</Text>
+          <View style={styles.brandRow}>
+            <BrandLogo size={34} />
+            <View style={styles.gmBadge}>
+              <Text style={styles.gmBadgeText}>INTERCEPT · SOLANA SEEKER</Text>
+            </View>
           </View>
           <Text style={styles.headline}>{greeting.headline}</Text>
           <Text style={styles.mantra}>{greeting.mantra}</Text>
@@ -242,8 +247,9 @@ export function LaunchSplash({ onFinish }: Props) {
         )}
 
         <View style={styles.footer}>
-          <View style={styles.dot} />
-          <Text style={styles.footerText}>Data by CoinGecko API</Text>
+          <Text style={styles.footerPrefix}>Data by</Text>
+          <CoinGeckoMark size={18} />
+          <Text style={styles.footerText}>CoinGecko API</Text>
         </View>
       </View>
     </Animated.View>
@@ -288,6 +294,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     width: '100%',
     gap: 10,
+  },
+  brandRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   gmBadge: {
     backgroundColor: COLORS.tangerineSoft,
@@ -396,17 +407,16 @@ const styles = StyleSheet.create({
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
   },
-  dot: {
-    width: 7,
-    height: 7,
-    borderRadius: 4,
-    backgroundColor: COLORS.geckoLime,
-  },
-  footerText: {
+  footerPrefix: {
     color: COLORS.textSecondary,
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: '600',
+  },
+  footerText: {
+    color: '#2B5B0E',
+    fontSize: 12,
+    fontWeight: '800',
   },
 });

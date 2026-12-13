@@ -282,6 +282,7 @@ const styles = StyleSheet.create({
   pctText: {
     fontSize: 12,
     fontWeight: '900',
+    fontVariant: ['tabular-nums'],
   },
   triageHint: {
     color: COLORS.tangerine,

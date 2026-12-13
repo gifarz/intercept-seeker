@@ -208,4 +208,5 @@ export interface SmartWalletPreset {
   label: string;
   tag: string;
   hint: string;
+  category?: 'alpha' | 'whale' | 'live';
 }

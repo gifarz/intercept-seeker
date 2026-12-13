@@ -9,10 +9,10 @@ interface Props {
   wallet: WalletSession | null;
   connecting: boolean;
   onConnect: () => void;
-  onDisconnect: () => void;
+  onOpenDetails: () => void;
 }
 
-export function WalletPill({ wallet, connecting, onConnect, onDisconnect }: Props) {
+export function WalletPill({ wallet, connecting, onConnect, onOpenDetails }: Props) {
   if (connecting) {
     return (
       <View style={styles.pill}>
@@ -24,7 +24,7 @@ export function WalletPill({ wallet, connecting, onConnect, onDisconnect }: Prop
 
   if (wallet) {
     return (
-      <SpringPressable onPress={onDisconnect} style={[styles.pill, styles.connected]}>
+      <SpringPressable onPress={onOpenDetails} style={[styles.pill, styles.connected]}>
         <View style={styles.liveDot} />
         <Text style={styles.addrText}>{shortenAddress(wallet.publicKey, 3)}</Text>
         {wallet.solBalance !== null ? (
@@ -32,6 +32,7 @@ export function WalletPill({ wallet, connecting, onConnect, onDisconnect }: Prop
             <Text style={styles.balText}>{wallet.solBalance.toFixed(2)} SOL</Text>
           </View>
         ) : null}
+        <Text style={styles.chevron}>▾</Text>
       </SpringPressable>
     );
   }
@@ -45,6 +46,7 @@ export function WalletPill({ wallet, connecting, onConnect, onDisconnect }: Prop
 
 const styles = StyleSheet.create({
   pill: {
+    minHeight: 44,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 7,
@@ -90,6 +92,12 @@ const styles = StyleSheet.create({
     color: COLORS.safe,
     fontSize: 11,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
+  },
+  chevron: {
+    color: COLORS.safe,
+    fontSize: 11,
+    fontWeight: '900',
   },
   connectText: {
     color: COLORS.textInverse,

@@ -17,18 +17,21 @@ const SMART_WALLET_PRESETS: SmartWalletPreset[] = [
     label: 'Alpha DEX Whale',
     tag: '+$283K PnL',
     hint: 'High-frequency Solana DEX trader',
+    category: 'alpha',
   },
   {
     address: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
     label: 'Solana Mega Vault',
     tag: 'Whale Vault',
     hint: 'Multi-million SOL & SPL holdings',
+    category: 'whale',
   },
   {
     address: '5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1',
     label: 'Raydium Authority',
     tag: 'DEX Liquidity',
     hint: 'Deep Solana ecosystem liquidity hub',
+    category: 'whale',
   },
 ];
 
@@ -105,14 +108,20 @@ export default {
 
       // GET /api/smart-money/presets
       if (url.pathname === '/api/smart-money/presets' && request.method === 'GET') {
+        const liveWhales = await client.getLiveRecommendedWhales();
+        const combined = new Map<string, SmartWalletPreset>();
+        for (const p of SMART_WALLET_PRESETS) combined.set(p.address, p);
+        for (const w of liveWhales) {
+          if (!combined.has(w.address)) combined.set(w.address, w);
+        }
         return jsonResponse(
           {
-            presets: SMART_WALLET_PRESETS,
+            presets: Array.from(combined.values()),
             apiMode: client.apiMode,
             attribution: ATTRIBUTION_TEXT,
           },
           200,
-          { 'cache-control': 'public, max-age=60' }
+          { 'cache-control': 'public, max-age=45' }
         );
       }
 

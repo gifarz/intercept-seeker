@@ -6,6 +6,7 @@ import type {
   PoolSummary,
   PoolWhaleTrade,
   RadarRecipeId,
+  SmartWalletPreset,
   WalletHolding,
   WalletProfileReport,
   WalletTokenPnl,
@@ -423,6 +424,42 @@ export class CoinGeckoOnchainClient {
       }
 
       return trades.sort((a, b) => b.volumeUsd - a.volumeUsd).slice(0, 5);
+    } catch {
+      return [];
+    }
+  }
+
+  async getLiveRecommendedWhales(): Promise<SmartWalletPreset[]> {
+    try {
+      const payload = await this.fetchJson<{ data?: RawPoolResource[] }>(
+        '/networks/solana/trending_pools?page=1',
+        30
+      );
+      const topPools = (payload.data ?? [])
+        .map((p) => normalizePoolResource(p))
+        .filter((p) => p.poolAddress && p.liquidityUsd >= 25_000)
+        .slice(0, 2);
+
+      const perPoolWhales = await Promise.all(
+        topPools.map(async (pool) => {
+          const whales = await this.getPoolRecentWhales(pool.poolAddress);
+          return whales.map((w) => ({
+            address: w.walletAddress,
+            label: `${pool.baseSymbol} Whale`,
+            tag: `$${w.volumeUsd >= 1000 ? `${(w.volumeUsd / 1000).toFixed(1)}K` : Math.round(w.volumeUsd)} ${w.kind}`,
+            hint: `Active on ${pool.pairName} (${pool.dexName})`,
+            category: 'live' as const,
+          }));
+        })
+      );
+
+      const deduped = new Map<string, SmartWalletPreset>();
+      for (const item of perPoolWhales.flat()) {
+        if (!deduped.has(item.address)) {
+          deduped.set(item.address, item);
+        }
+      }
+      return Array.from(deduped.values()).slice(0, 4);
     } catch {
       return [];
     }

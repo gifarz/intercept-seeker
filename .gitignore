@@ -1,6 +1,7 @@
 # Dependencies
 node_modules/
 .bun/
+.agents/
 
 # Environment & Secrets (NEVER commit API keys - instant hackathon disqualification)
 .env

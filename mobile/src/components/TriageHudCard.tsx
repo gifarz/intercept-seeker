@@ -547,6 +547,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontSize: 22,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
     marginTop: 10,
     letterSpacing: -0.4,
   },
@@ -651,6 +652,7 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontSize: 19,
     fontWeight: '900',
+    fontVariant: ['tabular-nums'],
     letterSpacing: -0.3,
     marginTop: 2,
   },
@@ -711,6 +713,7 @@ const styles = StyleSheet.create({
   slipImpact: {
     fontSize: 14,
     fontWeight: '900',
+    fontVariant: ['tabular-nums'],
   },
   divider: {
     height: 1,

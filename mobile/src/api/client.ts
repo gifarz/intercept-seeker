@@ -490,18 +490,21 @@ export async function fetchSmartWalletPresets(): Promise<SmartWalletPreset[]> {
       label: 'Alpha DEX Whale',
       tag: '+$283K PnL',
       hint: 'High-frequency Solana DEX trader',
+      category: 'alpha',
     },
     {
       address: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
       label: 'Solana Mega Vault',
       tag: 'Whale Vault',
       hint: 'Multi-million SOL & SPL holdings',
+      category: 'whale',
     },
     {
       address: '5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1',
       label: 'Raydium Authority',
       tag: 'DEX Liquidity',
       hint: 'Deep Solana ecosystem liquidity hub',
+      category: 'whale',
     },
   ];
 }
