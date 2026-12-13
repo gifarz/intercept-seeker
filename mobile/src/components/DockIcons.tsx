@@ -45,3 +45,22 @@ export function GuardIcon({ color, size = 18 }: IconProps) {
     </Svg>
   );
 }
+
+export function WalletTrackIcon({ color, size = 18 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M4 7.5C4 5.84315 5.34315 4.5 7 4.5H17C18.6569 4.5 20 5.84315 20 7.5V16.5C20 18.1569 18.6569 19.5 17 19.5H7C5.34315 19.5 4 18.1569 4 16.5V7.5Z"
+        stroke={color}
+        strokeWidth="2.2"
+      />
+      <Path
+        d="M15 12H20"
+        stroke={color}
+        strokeWidth="2.2"
+        strokeLinecap="round"
+      />
+      <Circle cx="15.5" cy="12" r="1.4" fill={color} />
+    </Svg>
+  );
+}

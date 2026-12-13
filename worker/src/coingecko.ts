@@ -4,7 +4,12 @@ import type {
   HolderMetrics,
   OhlcvCandle,
   PoolSummary,
+  PoolWhaleTrade,
   RadarRecipeId,
+  WalletHolding,
+  WalletProfileReport,
+  WalletTokenPnl,
+  WalletTradeItem,
 } from './types';
 
 interface CoinGeckoClientConfig {
@@ -383,5 +388,287 @@ export class CoinGeckoOnchainClient {
     }
 
     return pools.slice(0, 15);
+  }
+
+  async getPoolRecentWhales(poolAddress: string): Promise<PoolWhaleTrade[]> {
+    try {
+      const payload = await this.fetchJson<{
+        data?: Array<{
+          attributes?: {
+            tx_from_address?: string;
+            kind?: string;
+            volume_in_usd?: string | number;
+            block_timestamp?: string;
+            tx_hash?: string;
+          };
+        }>;
+      }>(`/networks/solana/pools/${encodeURIComponent(poolAddress)}/trades`, 15);
+
+      const seen = new Set<string>();
+      const trades: PoolWhaleTrade[] = [];
+
+      for (const item of payload.data ?? []) {
+        const a = item.attributes;
+        if (!a?.tx_from_address || seen.has(a.tx_from_address)) continue;
+        const vol = toNum(a.volume_in_usd);
+        if (vol < 25) continue;
+        seen.add(a.tx_from_address);
+        trades.push({
+          walletAddress: a.tx_from_address,
+          kind: a.kind === 'sell' ? 'sell' : 'buy',
+          volumeUsd: Number(vol.toFixed(2)),
+          timestamp: a.block_timestamp ?? new Date().toISOString(),
+          txHash: a.tx_hash ?? '',
+        });
+      }
+
+      return trades.sort((a, b) => b.volumeUsd - a.volumeUsd).slice(0, 5);
+    } catch {
+      return [];
+    }
+  }
+
+  async getTokenImageMap(addresses: string[]): Promise<Map<string, string | null>> {
+    const map = new Map<string, string | null>();
+    const unique = Array.from(
+      new Set(
+        addresses.filter(
+          (a) =>
+            a &&
+            a !== '11111111111111111111111111111111' &&
+            a.length >= 32 &&
+            a.length <= 44
+        )
+      )
+    ).slice(0, 25);
+
+    if (unique.length === 0) return map;
+
+    try {
+      const joined = unique.join(',');
+      const payload = await this.fetchJson<{
+        data?: Array<{
+          attributes?: {
+            address?: string;
+            image_url?: string | null;
+          };
+        }>;
+      }>(`/networks/solana/tokens/multi/${encodeURIComponent(joined)}`, 120);
+
+      for (const item of payload.data ?? []) {
+        const addr = item.attributes?.address;
+        if (addr) {
+          map.set(addr, item.attributes?.image_url ?? null);
+        }
+      }
+    } catch {
+      // Non-fatal; TokenAvatar falls back cleanly
+    }
+
+    // Native SOL icon
+    map.set(
+      '11111111111111111111111111111111',
+      'https://coin-images.coingecko.com/coins/images/4128/large/solana.png?1718769756'
+    );
+    map.set(
+      'So11111111111111111111111111111111111111112',
+      'https://coin-images.coingecko.com/coins/images/4128/large/solana.png?1718769756'
+    );
+    return map;
+  }
+
+  async getWalletProfile(walletAddress: string): Promise<WalletProfileReport> {
+    if (this.cfg.apiMode !== 'coingecko-analyst') {
+      throw new Error(
+        'CoinGecko Analyst API key is required for Solana Wallet Intelligence endpoints.'
+      );
+    }
+
+    const encoded = encodeURIComponent(walletAddress);
+    const [balRes, pnlRes, tradesRes] = await Promise.all([
+      this.fetchJson<{
+        data?: {
+          attributes?: {
+            total_value_usd?: string | number;
+            total_holdings?: number;
+            balances?: Array<{
+              address?: string;
+              token_type?: string;
+              name?: string;
+              symbol?: string;
+              balance?: string | number;
+              price_usd?: string | number;
+              value_usd?: string | number;
+              h24_price_change_percentage?: string | number | null;
+              total_reserve_in_usd?: string | number | null;
+            }>;
+          };
+        };
+      }>(`/wallets/${encoded}/balances?networks=solana`, 20).catch(() => null),
+      this.fetchJson<{
+        data?: {
+          attributes?: {
+            total_realized_pnl_usd?: string | number;
+            total_unrealized_pnl_usd?: string | number;
+            total_tokens?: number;
+            token_stats?: Array<{
+              address?: string;
+              name?: string;
+              symbol?: string;
+              realized_pnl_usd?: string | number;
+              unrealized_pnl_usd?: string | number | null;
+              total_buy_count?: number;
+              total_sell_count?: number;
+              total_buy_usd?: string | number;
+              total_sell_usd?: string | number;
+            }>;
+          };
+        };
+      }>(`/wallets/${encoded}/pnl?networks=solana`, 30).catch(() => null),
+      this.fetchJson<{
+        data?: Array<{
+          attributes?: {
+            tx_hash?: string;
+            pool_address?: string;
+            pool_dex?: string;
+            kind?: string;
+            from_token_address?: string;
+            to_token_address?: string;
+            from_token_amount?: string | number;
+            to_token_amount?: string | number;
+            volume_in_usd?: string | number;
+            block_timestamp?: string;
+          };
+        }>;
+      }>(`/networks/solana/wallets/${encoded}/trades`, 15).catch(() => null),
+    ]);
+
+    const balAttrs = balRes?.data?.attributes;
+    const pnlAttrs = pnlRes?.data?.attributes;
+
+    const rawBalances = (balAttrs?.balances ?? [])
+      .filter((b) => toNum(b.value_usd) >= 0.01)
+      .sort((a, b) => toNum(b.value_usd) - toNum(a.value_usd))
+      .slice(0, 15);
+
+    const rawTokenStats = (pnlAttrs?.token_stats ?? [])
+      .filter((s) => Math.abs(toNum(s.realized_pnl_usd)) >= 1)
+      .sort((a, b) => Math.abs(toNum(b.realized_pnl_usd)) - Math.abs(toNum(a.realized_pnl_usd)))
+      .slice(0, 10);
+
+    const allAddresses = [
+      ...rawBalances.map((b) => b.address ?? ''),
+      ...rawTokenStats.map((s) => s.address ?? ''),
+    ];
+    const imageMap = await this.getTokenImageMap(allAddresses);
+
+    const holdings: WalletHolding[] = rawBalances.map((b) => {
+      const addr = b.address ?? '';
+      return {
+        address: addr,
+        symbol: b.symbol || 'SPL',
+        name: b.name || b.symbol || 'Solana Token',
+        tokenType: b.token_type || 'spl',
+        balance: toNum(b.balance),
+        priceUsd: toNum(b.price_usd),
+        valueUsd: toNum(b.value_usd),
+        change24hPct: toNullableNum(b.h24_price_change_percentage),
+        liquidityUsd: toNullableNum(b.total_reserve_in_usd),
+        imageUrl: imageMap.get(addr) ?? null,
+      };
+    });
+
+    const topPnlTokens: WalletTokenPnl[] = rawTokenStats.map((s) => {
+      const addr = s.address ?? '';
+      return {
+        address: addr,
+        symbol: s.symbol || 'SPL',
+        name: s.name || s.symbol || 'Solana Token',
+        realizedPnlUsd: toNum(s.realized_pnl_usd),
+        unrealizedPnlUsd: toNullableNum(s.unrealized_pnl_usd),
+        totalBuys: toNum(s.total_buy_count),
+        totalSells: toNum(s.total_sell_count),
+        totalBuyUsd: toNum(s.total_buy_usd),
+        totalSellUsd: toNum(s.total_sell_usd),
+        imageUrl: imageMap.get(addr) ?? null,
+      };
+    });
+
+    const recentTrades: WalletTradeItem[] = (tradesRes?.data ?? []).slice(0, 15).map((t) => {
+      const a = t.attributes ?? {};
+      const dexRaw = a.pool_dex ?? 'solana-dex';
+      return {
+        txHash: a.tx_hash ?? '',
+        poolAddress: a.pool_address ?? '',
+        dexName: dexRaw.replace(/-/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
+        kind: a.kind === 'buy' ? 'buy' : 'sell',
+        fromTokenAddress: a.from_token_address ?? '',
+        toTokenAddress: a.to_token_address ?? '',
+        fromAmount: toNum(a.from_token_amount),
+        toAmount: toNum(a.to_token_amount),
+        volumeUsd: toNum(a.volume_in_usd),
+        timestamp: a.block_timestamp ?? new Date().toISOString(),
+      };
+    });
+
+    const totalValueUsd = toNum(balAttrs?.total_value_usd);
+    const totalHoldings = toNum(balAttrs?.total_holdings, holdings.length);
+    const realizedPnlUsd = toNum(pnlAttrs?.total_realized_pnl_usd);
+    const unrealizedPnlUsd = toNum(pnlAttrs?.total_unrealized_pnl_usd);
+    const totalTokensTraded = toNum(pnlAttrs?.total_tokens);
+
+    const allStats = pnlAttrs?.token_stats ?? [];
+    const winners = allStats.filter((s) => toNum(s.realized_pnl_usd) > 0).length;
+    const winRatePct =
+      allStats.length > 0 ? Number(((winners / allStats.length) * 100).toFixed(1)) : null;
+
+    // Compute Smart Money Score (0-100) & Archetype
+    let smartScore = 50;
+    if (realizedPnlUsd >= 100_000) smartScore += 28;
+    else if (realizedPnlUsd >= 10_000) smartScore += 18;
+    else if (realizedPnlUsd > 0) smartScore += 8;
+    else if (realizedPnlUsd < -10_000) smartScore -= 15;
+
+    if (totalValueUsd >= 1_000_000) smartScore += 16;
+    else if (totalValueUsd >= 50_000) smartScore += 10;
+    else if (totalValueUsd >= 5_000) smartScore += 5;
+
+    if (winRatePct !== null) {
+      if (winRatePct >= 60) smartScore += 10;
+      else if (winRatePct < 35) smartScore -= 10;
+    }
+
+    smartScore = Math.max(10, Math.min(99, Math.round(smartScore)));
+
+    const archetype =
+      realizedPnlUsd >= 50_000 && totalValueUsd >= 100_000
+        ? 'Smart Whale'
+        : realizedPnlUsd >= 10_000
+          ? 'Alpha Trader'
+          : totalValueUsd >= 1_000_000
+            ? 'Institutional Vault'
+            : recentTrades.length >= 10
+              ? 'Active DEX Trader'
+              : totalHoldings > 0
+                ? 'Solana Holder'
+                : 'Fresh Wallet';
+
+    return {
+      walletAddress,
+      smartScore,
+      archetype,
+      totalValueUsd,
+      totalHoldings,
+      realizedPnlUsd,
+      unrealizedPnlUsd,
+      totalTokensTraded,
+      winRatePct,
+      holdings,
+      topPnlTokens,
+      recentTrades,
+      apiMode: this.cfg.apiMode,
+      attribution: 'Data by CoinGecko API',
+      generatedAt: new Date().toISOString(),
+    };
   }
 }

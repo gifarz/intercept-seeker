@@ -14,13 +14,19 @@ import {
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { fetchTriageReport } from './src/api/client';
-import { GuardIcon, InterceptIcon, RadarIcon } from './src/components/DockIcons';
+import {
+  GuardIcon,
+  InterceptIcon,
+  RadarIcon,
+  WalletTrackIcon,
+} from './src/components/DockIcons';
 import { LaunchSplash } from './src/components/LaunchSplash';
 import { SpringPressable } from './src/components/Motion';
 import { WalletPill } from './src/components/WalletPill';
 import { GuardsScreen } from './src/screens/GuardsScreen';
 import { InterceptScreen } from './src/screens/InterceptScreen';
 import { RadarScreen } from './src/screens/RadarScreen';
+import { WalletsScreen } from './src/screens/WalletsScreen';
 import {
   armGuardFromReport,
   loadGuards,
@@ -34,10 +40,11 @@ import {
 import { COLORS, RADIUS, SHADOWS, SPACING } from './src/theme';
 import type { LiquidityGuard, TriageReport, WalletSession } from './src/types';
 
-type TabKey = 'intercept' | 'radar' | 'guards';
+type TabKey = 'intercept' | 'radar' | 'wallets' | 'guards';
 const TABS: Array<{ key: TabKey; label: string }> = [
-  { key: 'intercept', label: 'Intercept' },
+  { key: 'intercept', label: 'HUD' },
   { key: 'radar', label: 'Radar' },
+  { key: 'wallets', label: 'Wallets' },
   { key: 'guards', label: 'Guards' },
 ];
 
@@ -50,6 +57,7 @@ function InterceptAppInner() {
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [connectingWallet, setConnectingWallet] = useState(false);
   const [guards, setGuards] = useState<LiquidityGuard[]>([]);
+  const [pendingWalletAddress, setPendingWalletAddress] = useState<string | null>(null);
   const [showSplash, setShowSplash] = useState(true);
 
   // Animated floating dock pill + smooth screen cross-fade
@@ -101,6 +109,14 @@ function InterceptAppInner() {
     const slotWidth = (w - 12) / TABS.length;
     indicatorX.setValue(idx * slotWidth);
   };
+
+  const handleInspectWallet = useCallback(
+    (walletAddress: string) => {
+      setPendingWalletAddress(walletAddress);
+      switchTab('wallets');
+    },
+    [switchTab]
+  );
 
   const runTriage = useCallback(
     async (rawInput: string) => {
@@ -228,11 +244,19 @@ function InterceptAppInner() {
             error={error}
             wallet={wallet}
             onRunTriage={runTriage}
+            onInspectWallet={handleInspectWallet}
             onConnectWallet={handleConnectWallet}
             onArmGuard={handleArmGuard}
           />
         ) : activeTab === 'radar' ? (
           <RadarScreen onSelectToken={runTriage} />
+        ) : activeTab === 'wallets' ? (
+          <WalletsScreen
+            wallet={wallet}
+            initialAddress={pendingWalletAddress}
+            onClearInitialAddress={() => setPendingWalletAddress(null)}
+            onInspectToken={runTriage}
+          />
         ) : (
           <GuardsScreen
             guards={guards}
@@ -270,11 +294,13 @@ function InterceptAppInner() {
                 style={styles.dockItem}
               >
                 {tab.key === 'intercept' ? (
-                  <InterceptIcon color={iconColor} size={17} />
+                  <InterceptIcon color={iconColor} size={16} />
                 ) : tab.key === 'radar' ? (
-                  <RadarIcon color={iconColor} size={17} />
+                  <RadarIcon color={iconColor} size={16} />
+                ) : tab.key === 'wallets' ? (
+                  <WalletTrackIcon color={iconColor} size={16} />
                 ) : (
-                  <GuardIcon color={iconColor} size={17} />
+                  <GuardIcon color={iconColor} size={16} />
                 )}
                 <Text
                   style={[styles.dockLabel, active && styles.dockLabelActive]}
@@ -370,15 +396,15 @@ const styles = StyleSheet.create({
   dockItem: {
     flex: 1,
     flexDirection: 'row',
-    gap: 6,
+    gap: 5,
     paddingVertical: 13,
-    paddingHorizontal: 8,
+    paddingHorizontal: 4,
     alignItems: 'center',
     justifyContent: 'center',
   },
   dockLabel: {
     color: COLORS.textSecondary,
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '800',
   },
   dockLabelActive: {

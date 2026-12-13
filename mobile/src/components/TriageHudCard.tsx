@@ -23,6 +23,7 @@ interface Props {
   wallet: WalletSession | null;
   onConnectWallet: () => Promise<WalletSession | null>;
   onSwitchToken: (tokenAddress: string) => void;
+  onInspectWallet: (walletAddress: string) => void;
   onArmGuard: (report: TriageReport) => Promise<void>;
 }
 
@@ -55,6 +56,7 @@ export function TriageHudCard({
   wallet,
   onConnectWallet,
   onSwitchToken,
+  onInspectWallet,
   onArmGuard,
 }: Props) {
   const [selectedSol, setSelectedSol] = useState<number>(0.01);
@@ -359,6 +361,55 @@ export function TriageHudCard({
           </View>
         </View>
       </FadeSlideIn>
+
+      {/* RECENT WHALE TRADERS (SMART MONEY BRIDGE) */}
+      {report.recentWhales && report.recentWhales.length > 0 ? (
+        <FadeSlideIn delay={190}>
+          <View style={styles.card}>
+            <Text style={styles.cardTitle}>Recent Pool Whales</Text>
+            <Text style={styles.cardSub}>
+              Tap any active trader to inspect their CoinGecko Solana Wallet PnL
+            </Text>
+            <View style={styles.signalsList}>
+              {report.recentWhales.slice(0, 3).map((w) => {
+                const isBuy = w.kind === 'buy';
+                return (
+                  <SpringPressable
+                    key={`${w.walletAddress}_${w.txHash}`}
+                    style={styles.whaleRow}
+                    onPress={() => onInspectWallet(w.walletAddress)}
+                  >
+                    <View
+                      style={[
+                        styles.whaleBadge,
+                        { backgroundColor: isBuy ? COLORS.safeBg : COLORS.dangerBg },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.whaleBadgeText,
+                          { color: isBuy ? COLORS.safe : COLORS.danger },
+                        ]}
+                      >
+                        {isBuy ? 'BUY' : 'SELL'}
+                      </Text>
+                    </View>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.signalLabel}>
+                        {shortenAddress(w.walletAddress, 5)}
+                      </Text>
+                      <Text style={styles.signalDetail}>
+                        {fmtUsd(w.volumeUsd)} swap on {report.primaryPool.dexName}
+                      </Text>
+                    </View>
+                    <Text style={styles.whaleLink}>PnL →</Text>
+                  </SpringPressable>
+                );
+              })}
+            </View>
+          </View>
+        </FadeSlideIn>
+      ) : null}
 
       {/* 1-TAP MWA ACTION CARD */}
       <FadeSlideIn delay={220}>
@@ -693,6 +744,29 @@ const styles = StyleSheet.create({
     fontSize: 12,
     marginTop: 2,
     lineHeight: 17,
+  },
+  whaleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: COLORS.bg,
+    padding: 12,
+    borderRadius: RADIUS.md,
+    minHeight: 52,
+  },
+  whaleBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: RADIUS.pill,
+  },
+  whaleBadgeText: {
+    fontSize: 10,
+    fontWeight: '900',
+  },
+  whaleLink: {
+    color: COLORS.lavender,
+    fontSize: 12,
+    fontWeight: '900',
   },
   actionCard: {
     backgroundColor: COLORS.surfaceTint,

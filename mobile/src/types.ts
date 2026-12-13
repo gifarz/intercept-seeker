@@ -93,6 +93,7 @@ export interface TriageReport {
   slippageTiers: SlippageTier[];
   cloneShield: CloneShieldReport;
   sparkline: OhlcvCandle[];
+  recentWhales?: PoolWhaleTrade[];
   riskScore: number;
   verdict: RiskVerdict;
   signals: RiskSignal[];
@@ -135,4 +136,76 @@ export interface WalletSession {
   authToken: string;
   label: string;
   solBalance: number | null;
+}
+
+export interface PoolWhaleTrade {
+  walletAddress: string;
+  kind: 'buy' | 'sell';
+  volumeUsd: number;
+  timestamp: string;
+  txHash: string;
+}
+
+export interface WalletHolding {
+  address: string;
+  symbol: string;
+  name: string;
+  tokenType: string;
+  balance: number;
+  priceUsd: number;
+  valueUsd: number;
+  change24hPct: number | null;
+  liquidityUsd: number | null;
+  imageUrl: string | null;
+}
+
+export interface WalletTokenPnl {
+  address: string;
+  symbol: string;
+  name: string;
+  realizedPnlUsd: number;
+  unrealizedPnlUsd: number | null;
+  totalBuys: number;
+  totalSells: number;
+  totalBuyUsd: number;
+  totalSellUsd: number;
+  imageUrl: string | null;
+}
+
+export interface WalletTradeItem {
+  txHash: string;
+  poolAddress: string;
+  dexName: string;
+  kind: 'buy' | 'sell';
+  fromTokenAddress: string;
+  toTokenAddress: string;
+  fromAmount: number;
+  toAmount: number;
+  volumeUsd: number;
+  timestamp: string;
+}
+
+export interface WalletProfileReport {
+  walletAddress: string;
+  smartScore: number;
+  archetype: string;
+  totalValueUsd: number;
+  totalHoldings: number;
+  realizedPnlUsd: number;
+  unrealizedPnlUsd: number;
+  totalTokensTraded: number;
+  winRatePct: number | null;
+  holdings: WalletHolding[];
+  topPnlTokens: WalletTokenPnl[];
+  recentTrades: WalletTradeItem[];
+  apiMode: ApiMode;
+  attribution: string;
+  generatedAt: string;
+}
+
+export interface SmartWalletPreset {
+  address: string;
+  label: string;
+  tag: string;
+  hint: string;
 }

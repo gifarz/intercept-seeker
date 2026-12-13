@@ -315,10 +315,11 @@ export async function buildTriageReport(
 
   const symbol = tokenOverview?.symbol ?? primaryPool.baseSymbol;
 
-  // Step 3: Fetch Clone Shield competitors + 5m OHLCV sparkline in parallel
-  const [searchPeers, sparkline] = await Promise.all([
+  // Step 3: Fetch Clone Shield competitors + 5m OHLCV sparkline + recent whale traders in parallel
+  const [searchPeers, sparkline, recentWhales] = await Promise.all([
     client.searchSolanaPools(symbol),
     primaryPool.poolAddress ? client.getPoolOhlcv(primaryPool.poolAddress) : Promise.resolve([]),
+    primaryPool.poolAddress ? client.getPoolRecentWhales(primaryPool.poolAddress) : Promise.resolve([]),
   ]);
 
   const liquidityUsd = Math.max(primaryPool.liquidityUsd, tokenOverview?.totalReserveUsd ?? 0);
@@ -369,6 +370,7 @@ export async function buildTriageReport(
     slippageTiers,
     cloneShield,
     sparkline,
+    recentWhales,
     riskScore,
     verdict,
     signals,

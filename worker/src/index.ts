@@ -8,7 +8,29 @@ import type {
   GuardCheckRequest,
   RadarRecipeId,
   RadarResponse,
+  SmartWalletPreset,
 } from './types';
+
+const SMART_WALLET_PRESETS: SmartWalletPreset[] = [
+  {
+    address: 'Fee1LFgCGwEXdPzEtKQ8ji7Qpxk7hf7qTGcjD2Z21FvS',
+    label: 'Alpha DEX Whale',
+    tag: '+$283K PnL',
+    hint: 'High-frequency Solana DEX trader',
+  },
+  {
+    address: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
+    label: 'Solana Mega Vault',
+    tag: 'Whale Vault',
+    hint: 'Multi-million SOL & SPL holdings',
+  },
+  {
+    address: '5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1',
+    label: 'Raydium Authority',
+    tag: 'DEX Liquidity',
+    hint: 'Deep Solana ecosystem liquidity hub',
+  },
+];
 
 const CORS_HEADERS: Record<string, string> = {
   'access-control-allow-origin': '*',
@@ -69,6 +91,29 @@ export default {
         const parsed = parseSharedInput(input);
         const report = await buildTriageReport(client, parsed);
         return jsonResponse(report, 200, { 'cache-control': 'public, max-age=15' });
+      }
+
+      // GET /api/wallet?address=<solana_wallet_address>
+      if (url.pathname === '/api/wallet' && request.method === 'GET') {
+        const address = (url.searchParams.get('address') ?? '').trim();
+        if (!address || address.length < 32 || address.length > 44) {
+          return jsonResponse({ error: 'Valid Solana wallet address is required.' }, 400);
+        }
+        const profile = await client.getWalletProfile(address);
+        return jsonResponse(profile, 200, { 'cache-control': 'public, max-age=15' });
+      }
+
+      // GET /api/smart-money/presets
+      if (url.pathname === '/api/smart-money/presets' && request.method === 'GET') {
+        return jsonResponse(
+          {
+            presets: SMART_WALLET_PRESETS,
+            apiMode: client.apiMode,
+            attribution: ATTRIBUTION_TEXT,
+          },
+          200,
+          { 'cache-control': 'public, max-age=60' }
+        );
       }
 
       // GET /api/radar?recipe=fresh_organic|high_liq_movers|dip_reversals

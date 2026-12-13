@@ -10,8 +10,13 @@ import type {
   RiskSignal,
   RiskVerdict,
   SlippageTier,
+  SmartWalletPreset,
   TriageReport,
+  WalletProfileReport,
 } from '../types';
+
+const DEFAULT_WORKER_URL = 'https://intercept-api.gifar-portfolio.workers.dev';
+const ACTIVE_API_BASE = API_BASE_URL || DEFAULT_WORKER_URL;
 
 const PUBLIC_GECKO_ONCHAIN = 'https://api.geckoterminal.com/api/v2';
 const JUPITER_LITE_API = 'https://lite-api.jup.ag/swap/v1';
@@ -326,21 +331,27 @@ async function directFallbackTriage(rawInput: string): Promise<TriageReport> {
 }
 
 export async function fetchTriageReport(input: string): Promise<TriageReport> {
-  if (API_BASE_URL) {
-    const res = await fetch(`${API_BASE_URL}/api/triage?input=${encodeURIComponent(input)}`);
-    const data = (await res.json()) as TriageReport & { error?: string };
-    if (!res.ok) throw new Error(data.error || `Triage failed (${res.status})`);
-    return data;
+  if (ACTIVE_API_BASE) {
+    try {
+      const res = await fetch(`${ACTIVE_API_BASE}/api/triage?input=${encodeURIComponent(input)}`);
+      const data = (await res.json()) as TriageReport & { error?: string };
+      if (res.ok) return data;
+    } catch {
+      // Fall through to public fallback if worker temporarily unreachable
+    }
   }
   return directFallbackTriage(input);
 }
 
 export async function fetchRadarPools(recipe: RadarRecipeId): Promise<RadarResponse> {
-  if (API_BASE_URL) {
-    const res = await fetch(`${API_BASE_URL}/api/radar?recipe=${encodeURIComponent(recipe)}`);
-    const data = (await res.json()) as RadarResponse & { error?: string };
-    if (!res.ok) throw new Error(data.error || `Radar failed (${res.status})`);
-    return data;
+  if (ACTIVE_API_BASE) {
+    try {
+      const res = await fetch(`${ACTIVE_API_BASE}/api/radar?recipe=${encodeURIComponent(recipe)}`);
+      const data = (await res.json()) as RadarResponse & { error?: string };
+      if (res.ok) return data;
+    } catch {
+      // Fall through to public fallback
+    }
   }
 
   const path =
@@ -452,4 +463,45 @@ export async function fetchSwapTransaction(params: {
     outAmount: String(quote.outAmount ?? '0'),
     priceImpactPct: String(quote.priceImpactPct ?? '0'),
   };
+}
+
+export async function fetchWalletProfile(address: string): Promise<WalletProfileReport> {
+  const res = await fetch(
+    `${ACTIVE_API_BASE}/api/wallet?address=${encodeURIComponent(address.trim())}`
+  );
+  const data = (await res.json()) as WalletProfileReport & { error?: string };
+  if (!res.ok) {
+    throw new Error(data.error || `Wallet lookup failed (${res.status})`);
+  }
+  return data;
+}
+
+export async function fetchSmartWalletPresets(): Promise<SmartWalletPreset[]> {
+  try {
+    const res = await fetch(`${ACTIVE_API_BASE}/api/smart-money/presets`);
+    const data = (await res.json()) as { presets?: SmartWalletPreset[] };
+    if (res.ok && Array.isArray(data.presets)) return data.presets;
+  } catch {
+    // Fallback below
+  }
+  return [
+    {
+      address: 'Fee1LFgCGwEXdPzEtKQ8ji7Qpxk7hf7qTGcjD2Z21FvS',
+      label: 'Alpha DEX Whale',
+      tag: '+$283K PnL',
+      hint: 'High-frequency Solana DEX trader',
+    },
+    {
+      address: '9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM',
+      label: 'Solana Mega Vault',
+      tag: 'Whale Vault',
+      hint: 'Multi-million SOL & SPL holdings',
+    },
+    {
+      address: '5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1',
+      label: 'Raydium Authority',
+      tag: 'DEX Liquidity',
+      hint: 'Deep Solana ecosystem liquidity hub',
+    },
+  ];
 }

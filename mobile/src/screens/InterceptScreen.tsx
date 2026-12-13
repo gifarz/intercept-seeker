@@ -29,6 +29,7 @@ interface Props {
   error: string | null;
   wallet: WalletSession | null;
   onRunTriage: (rawInput: string) => void;
+  onInspectWallet: (walletAddress: string) => void;
   onConnectWallet: () => Promise<WalletSession | null>;
   onArmGuard: (report: TriageReport) => Promise<void>;
 }
@@ -46,6 +47,7 @@ export function InterceptScreen({
   error,
   wallet,
   onRunTriage,
+  onInspectWallet,
   onConnectWallet,
   onArmGuard,
 }: Props) {
@@ -202,6 +204,7 @@ export function InterceptScreen({
             setInputText(addr);
             onRunTriage(addr);
           }}
+          onInspectWallet={onInspectWallet}
           onArmGuard={onArmGuard}
         />
       ) : null}

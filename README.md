@@ -27,6 +27,9 @@ Mobile Solana traders discover long-tail tokens inside Telegram and X, then wast
 | `GET /onchain/networks/solana/pools/{address}/ohlcv/minute` | 5-minute OHLCV candlestick sparkline chart |
 | `GET /onchain/search/pools?query={symbol}&network=solana` | Clone Shield cross-pool comparison & `$TICKER` resolution |
 | `GET /onchain/pools/megafilter` | Curated long-tail Solana Radar recipes (Analyst API) |
+| `GET /onchain/wallets/{address}/balances?networks=solana` | Smart Money & Wallet Tracker live SOL/SPL holdings & USD values (Analyst API) |
+| `GET /onchain/wallets/{address}/pnl?networks=solana` | Realized/unrealized PnL, win rate, and per-token trader stats (Analyst API) |
+| `GET /onchain/networks/solana/wallets/{address}/trades` | Live Solana DEX swap history for any tracked wallet (Analyst API) |
 
 ## Architecture
 
