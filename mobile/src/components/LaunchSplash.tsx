@@ -2,7 +2,8 @@ import * as Haptics from 'expo-haptics';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text, View } from 'react-native';
 import { WSOL_MINT } from '../config';
-import { COLORS, RADIUS, SHADOWS } from '../theme';
+import { RADIUS, SHADOWS } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
 import { BrandLogo } from './BrandLogo';
 import { CoinGeckoMark } from './CoinGeckoAttribution';
 import { BreathingOrb, SpringPressable } from './Motion';
@@ -18,31 +19,28 @@ const LOAD_STEPS = [
   'All clear. Take a breath before you swap.',
 ];
 
-function getCryptoGreeting(): { headline: string; mantra: string; orbColor: string } {
-  const hour = new Date().getHours();
-  if (hour >= 5 && hour < 12) {
-    return {
-      headline: 'GM, Seeker',
-      mantra: 'Calm eyes catch rugs before your thumb signs.',
-      orbColor: COLORS.tangerine,
-    };
-  }
-  if (hour >= 12 && hour < 18) {
-    return {
-      headline: 'GM, Builder',
-      mantra: 'Breathe first. Check exit depth, then swap.',
-      orbColor: COLORS.sun,
-    };
-  }
-  return {
-    headline: 'GN, Trenches',
-    mantra: 'Late-night Solana moves deserve calm clarity.',
-    orbColor: COLORS.lavender,
-  };
-}
-
 export function LaunchSplash({ onFinish }: Props) {
-  const greeting = getCryptoGreeting();
+  const { colors, isDark } = useTheme();
+
+  const hour = new Date().getHours();
+  const greeting =
+    hour >= 5 && hour < 12
+      ? {
+          headline: 'GM, Seeker',
+          mantra: 'Calm eyes catch rugs before your thumb signs.',
+          orbColor: colors.tangerine,
+        }
+      : hour >= 12 && hour < 18
+        ? {
+            headline: 'GM, Builder',
+            mantra: 'Breathe first. Check exit depth, then swap.',
+            orbColor: colors.sun,
+          }
+        : {
+            headline: 'GN, Trenches',
+            mantra: 'Late-night Solana moves deserve calm clarity.',
+            orbColor: colors.lavender,
+          };
 
   const containerOpacity = useRef(new Animated.Value(1)).current;
   const containerScale = useRef(new Animated.Value(1)).current;
@@ -58,7 +56,6 @@ export function LaunchSplash({ onFinish }: Props) {
   const [exiting, setExiting] = useState(false);
   const [solPulse, setSolPulse] = useState<{ price: number; change24h: number } | null>(null);
 
-  // Fetch live SOL price from CoinGecko onchain while the 3-second intro animates
   useEffect(() => {
     let active = true;
     fetch(
@@ -169,11 +166,25 @@ export function LaunchSplash({ onFinish }: Props) {
     <Animated.View
       style={[
         styles.overlay,
-        { opacity: containerOpacity, transform: [{ scale: containerScale }] },
+        {
+          backgroundColor: colors.bg,
+          opacity: containerOpacity,
+          transform: [{ scale: containerScale }],
+        },
       ]}
     >
-      <View style={styles.blobTop} />
-      <View style={styles.blobBottom} />
+      <View
+        style={[
+          styles.blobTop,
+          { backgroundColor: isDark ? '#241913' : '#FFF0E0' },
+        ]}
+      />
+      <View
+        style={[
+          styles.blobBottom,
+          { backgroundColor: isDark ? '#172215' : '#EEF7E8' },
+        ]}
+      />
 
       <View style={styles.center}>
         <Animated.View
@@ -184,7 +195,7 @@ export function LaunchSplash({ onFinish }: Props) {
           <BreathingOrb
             size={132}
             color={greeting.orbColor}
-            ringColor="#FFE0C2"
+            ringColor={isDark ? '#382518' : '#FFE0C2'}
             scanning={!ready}
             mood="happy"
           />
@@ -193,23 +204,34 @@ export function LaunchSplash({ onFinish }: Props) {
         <Animated.View style={[styles.copyBox, { opacity: textOpacity }]}>
           <View style={styles.brandRow}>
             <BrandLogo size={34} />
-            <View style={styles.gmBadge}>
-              <Text style={styles.gmBadgeText}>INTERCEPT · SOLANA SEEKER</Text>
+            <View style={[styles.gmBadge, { backgroundColor: colors.tangerineSoft }]}>
+              <Text style={[styles.gmBadgeText, { color: colors.tangerine }]}>
+                INTERCEPT · SOLANA SEEKER
+              </Text>
             </View>
           </View>
-          <Text style={styles.headline}>{greeting.headline}</Text>
-          <Text style={styles.mantra}>{greeting.mantra}</Text>
+          <Text style={[styles.headline, { color: colors.textPrimary }]}>
+            {greeting.headline}
+          </Text>
+          <Text style={[styles.mantra, { color: colors.textSecondary }]}>
+            {greeting.mantra}
+          </Text>
 
           {solPulse ? (
-            <View style={styles.solPill}>
-              <View style={styles.solDot} />
-              <Text style={styles.solText}>
+            <View
+              style={[
+                styles.solPill,
+                { backgroundColor: colors.surface, borderColor: colors.border },
+              ]}
+            >
+              <View style={[styles.solDot, { backgroundColor: colors.geckoLime }]} />
+              <Text style={[styles.solText, { color: colors.textPrimary }]}>
                 SOL ${solPulse.price.toFixed(2)}
               </Text>
               <Text
                 style={[
                   styles.solDelta,
-                  { color: solPulse.change24h >= 0 ? COLORS.safe : COLORS.danger },
+                  { color: solPulse.change24h >= 0 ? colors.safe : colors.danger },
                 ]}
               >
                 {solPulse.change24h >= 0 ? '+' : ''}
@@ -218,15 +240,26 @@ export function LaunchSplash({ onFinish }: Props) {
             </View>
           ) : null}
 
-          <View style={styles.progressTrack}>
-            <Animated.View style={[styles.progressFill, { width: progressWidth }]} />
+          <View
+            style={[
+              styles.progressTrack,
+              { backgroundColor: isDark ? '#2C2724' : '#EAE1D5' },
+            ]}
+          >
+            <Animated.View
+              style={[
+                styles.progressFill,
+                { width: progressWidth, backgroundColor: colors.tangerine },
+              ]}
+            />
           </View>
 
-          <Text style={styles.status}>{LOAD_STEPS[stepIdx]}</Text>
+          <Text style={[styles.status, { color: colors.textMuted }]}>
+            {LOAD_STEPS[stepIdx]}
+          </Text>
         </Animated.View>
       </View>
 
-      {/* Thumb-Zone Primary Action (appears smoothly after 3s load) */}
       <View style={styles.bottomArea}>
         {ready ? (
           <Animated.View
@@ -236,20 +269,34 @@ export function LaunchSplash({ onFinish }: Props) {
               transform: [{ translateY: ctaRise }],
             }}
           >
-            <SpringPressable style={styles.enterBtn} onPress={handleEnter}>
+            <SpringPressable
+              style={[styles.enterBtn, { backgroundColor: colors.tangerine }]}
+              onPress={handleEnter}
+            >
               <Text style={styles.enterBtnText}>Enter Intercept →</Text>
             </SpringPressable>
           </Animated.View>
         ) : (
           <SpringPressable style={styles.skipBtn} onPress={handleEnter}>
-            <Text style={styles.skipBtnText}>Skip intro</Text>
+            <Text style={[styles.skipBtnText, { color: colors.textMuted }]}>
+              Skip intro
+            </Text>
           </SpringPressable>
         )}
 
         <View style={styles.footer}>
-          <Text style={styles.footerPrefix}>Data by</Text>
+          <Text style={[styles.footerPrefix, { color: colors.textSecondary }]}>
+            Data by
+          </Text>
           <CoinGeckoMark size={18} />
-          <Text style={styles.footerText}>CoinGecko API</Text>
+          <Text
+            style={[
+              styles.footerText,
+              { color: isDark ? '#C7F0AA' : '#2B5B0E' },
+            ]}
+          >
+            CoinGecko API
+          </Text>
         </View>
       </View>
     </Animated.View>
@@ -259,7 +306,6 @@ export function LaunchSplash({ onFinish }: Props) {
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: COLORS.bg,
     zIndex: 999,
     justifyContent: 'space-between',
     alignItems: 'center',
@@ -274,7 +320,6 @@ const styles = StyleSheet.create({
     width: 260,
     height: 260,
     borderRadius: 130,
-    backgroundColor: '#FFF0E0',
   },
   blobBottom: {
     position: 'absolute',
@@ -283,7 +328,6 @@ const styles = StyleSheet.create({
     width: 290,
     height: 290,
     borderRadius: 145,
-    backgroundColor: '#EEF7E8',
   },
   center: {
     alignItems: 'center',
@@ -301,25 +345,21 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   gmBadge: {
-    backgroundColor: COLORS.tangerineSoft,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: RADIUS.pill,
   },
   gmBadgeText: {
-    color: COLORS.tangerine,
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.8,
   },
   headline: {
-    color: COLORS.textPrimary,
     fontSize: 36,
     fontWeight: '900',
     letterSpacing: -0.9,
   },
   mantra: {
-    color: COLORS.textSecondary,
     fontSize: 15,
     fontWeight: '600',
     textAlign: 'center',
@@ -330,9 +370,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: RADIUS.pill,
@@ -343,32 +381,29 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: COLORS.geckoLime,
   },
   solText: {
-    color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   solDelta: {
     fontSize: 12,
     fontWeight: '900',
+    fontVariant: ['tabular-nums'],
   },
   progressTrack: {
     width: 220,
     height: 7,
     borderRadius: RADIUS.pill,
-    backgroundColor: '#EAE1D5',
     overflow: 'hidden',
     marginTop: 12,
   },
   progressFill: {
     height: '100%',
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.tangerine,
   },
   status: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: '700',
   },
@@ -380,7 +415,6 @@ const styles = StyleSheet.create({
   enterBtn: {
     width: '100%',
     minHeight: 54,
-    backgroundColor: COLORS.tangerine,
     borderRadius: RADIUS.pill,
     alignItems: 'center',
     justifyContent: 'center',
@@ -400,7 +434,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   skipBtnText: {
-    color: COLORS.textMuted,
     fontSize: 13,
     fontWeight: '700',
   },
@@ -410,12 +443,10 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   footerPrefix: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '600',
   },
   footerText: {
-    color: '#2B5B0E',
     fontSize: 12,
     fontWeight: '800',
   },

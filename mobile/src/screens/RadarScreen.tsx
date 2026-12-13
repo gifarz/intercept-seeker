@@ -16,18 +16,13 @@ import {
   SpringPressable,
 } from '../components/Motion';
 import { TokenAvatar } from '../components/TokenAvatar';
-import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
+import { RADIUS, SHADOWS, SPACING } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
 import type { PoolSummary, RadarRecipeId, RadarResponse } from '../types';
 
 interface Props {
   onSelectToken: (tokenAddress: string) => void;
 }
-
-const RECIPES: Array<{ id: RadarRecipeId; label: string; tint: string; activeText: string }> = [
-  { id: 'fresh_organic', label: 'Fresh <24h', tint: COLORS.tangerineSoft, activeText: '#B84E0A' },
-  { id: 'high_liq_movers', label: 'Deep Movers', tint: COLORS.geckoSoft, activeText: '#346918' },
-  { id: 'dip_reversals', label: 'Dip Reversals', tint: COLORS.lavenderSoft, activeText: '#4E35CC' },
-];
 
 function fmtUsd(val: number): string {
   if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(2)}M`;
@@ -36,11 +31,38 @@ function fmtUsd(val: number): string {
 }
 
 export function RadarScreen({ onSelectToken }: Props) {
+  const { colors, isDark } = useTheme();
   const [recipe, setRecipe] = useState<RadarRecipeId>('fresh_organic');
   const [data, setData] = useState<RadarResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const recipes: Array<{
+    id: RadarRecipeId;
+    label: string;
+    tint: string;
+    activeText: string;
+  }> = [
+    {
+      id: 'fresh_organic',
+      label: 'Fresh <48h',
+      tint: colors.tangerineSoft,
+      activeText: isDark ? '#FFA56B' : '#B84E0A',
+    },
+    {
+      id: 'high_liq_movers',
+      label: 'Deep Movers',
+      tint: colors.geckoSoft,
+      activeText: isDark ? '#A6E378' : '#346918',
+    },
+    {
+      id: 'dip_reversals',
+      label: 'Dip Reversals',
+      tint: colors.lavenderSoft,
+      activeText: isDark ? '#BDB0FF' : '#4E35CC',
+    },
+  ];
 
   const load = async (targetRecipe: RadarRecipeId, isRefresh = false) => {
     try {
@@ -68,31 +90,43 @@ export function RadarScreen({ onSelectToken }: Props) {
 
   return (
     <ScrollView
-      style={styles.scroll}
+      style={[styles.scroll, { backgroundColor: colors.bg }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
           onRefresh={() => load(recipe, true)}
-          tintColor={COLORS.tangerine}
+          tintColor={colors.tangerine}
         />
       }
     >
       <FadeSlideIn delay={0}>
-        <View style={styles.heroBanner}>
+        <View
+          style={[
+            styles.heroBanner,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <View style={{ flex: 1, gap: 4 }}>
-            <Text style={styles.title}>Megafilter Radar</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>
+              Megafilter Radar
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               Curated Solana long-tail pools. Tap any card to run instant Clone Shield triage.
             </Text>
           </View>
-          <BreathingOrb size={58} color={COLORS.sun} ringColor="#FFF0B8" mood="happy" />
+          <BreathingOrb
+            size={58}
+            color={colors.sun}
+            ringColor={isDark ? '#3B3014' : '#FFF0B8'}
+            mood="happy"
+          />
         </View>
       </FadeSlideIn>
 
       <View style={styles.tabsRow}>
-        {RECIPES.map((r) => {
+        {recipes.map((r) => {
           const active = recipe === r.id;
           return (
             <SpringPressable
@@ -100,10 +134,18 @@ export function RadarScreen({ onSelectToken }: Props) {
               onPress={() => setRecipe(r.id)}
               style={[
                 styles.recipePill,
-                active && { backgroundColor: r.tint, borderColor: 'transparent' },
+                {
+                  backgroundColor: active ? r.tint : colors.surface,
+                  borderColor: active ? 'transparent' : colors.border,
+                },
               ]}
             >
-              <Text style={[styles.recipeText, active && { color: r.activeText }]}>
+              <Text
+                style={[
+                  styles.recipeText,
+                  { color: active ? r.activeText : colors.textSecondary },
+                ]}
+              >
                 {r.label}
               </Text>
             </SpringPressable>
@@ -114,8 +156,13 @@ export function RadarScreen({ onSelectToken }: Props) {
       {loading ? (
         <RadarSkeleton />
       ) : error ? (
-        <View style={styles.loadingCard}>
-          <Text style={styles.errorText}>{error}</Text>
+        <View
+          style={[
+            styles.loadingCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
         </View>
       ) : (
         <View style={styles.list}>
@@ -124,29 +171,42 @@ export function RadarScreen({ onSelectToken }: Props) {
             return (
               <FadeSlideIn key={pool.poolAddress} delay={Math.min(index * 45, 320)}>
                 <SpringPressable
-                  style={styles.poolCard}
+                  style={[
+                    styles.poolCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
                   onPress={() => handleTapPool(pool)}
                 >
                   <TokenAvatar uri={pool.imageUrl} symbol={pool.baseSymbol} size={44} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.pairText}>{pool.pairName}</Text>
-                    <Text style={styles.dexText}>
-                      {pool.dexName} · LP {fmtUsd(pool.liquidityUsd)} · Vol {fmtUsd(pool.volume24hUsd)}
+                    <Text style={[styles.pairText, { color: colors.textPrimary }]}>
+                      {pool.pairName}
+                    </Text>
+                    <Text style={[styles.dexText, { color: colors.textSecondary }]}>
+                      {pool.dexName} · LP {fmtUsd(pool.liquidityUsd)} · Vol{' '}
+                      {fmtUsd(pool.volume24hUsd)}
                     </Text>
                   </View>
                   <View style={styles.rightCol}>
                     <View
                       style={[
                         styles.pctPill,
-                        { backgroundColor: isUp ? COLORS.safeBg : COLORS.dangerBg },
+                        { backgroundColor: isUp ? colors.safeBg : colors.dangerBg },
                       ]}
                     >
-                      <Text style={[styles.pctText, { color: isUp ? COLORS.safe : COLORS.danger }]}>
+                      <Text
+                        style={[
+                          styles.pctText,
+                          { color: isUp ? colors.safe : colors.danger },
+                        ]}
+                      >
                         {isUp ? '+' : ''}
                         {pool.priceChange24hPct.toFixed(1)}%
                       </Text>
                     </View>
-                    <Text style={styles.triageHint}>Inspect →</Text>
+                    <Text style={[styles.triageHint, { color: colors.tangerine }]}>
+                      Inspect →
+                    </Text>
                   </View>
                 </SpringPressable>
               </FadeSlideIn>
@@ -163,7 +223,6 @@ export function RadarScreen({ onSelectToken }: Props) {
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
-    backgroundColor: COLORS.bg,
   },
   content: {
     padding: SPACING.md,
@@ -174,21 +233,17 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: SPACING.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
     ...SHADOWS.card,
   },
   title: {
-    color: COLORS.textPrimary,
     fontSize: 22,
     fontWeight: '900',
     letterSpacing: -0.4,
   },
   subtitle: {
-    color: COLORS.textSecondary,
     fontSize: 13,
     lineHeight: 18,
   },
@@ -201,34 +256,23 @@ const styles = StyleSheet.create({
     minHeight: 46,
     paddingVertical: 12,
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   recipeText: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '800',
   },
   loadingCard: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: SPACING.xl,
     alignItems: 'center',
     gap: 10,
     borderWidth: 1,
-    borderColor: COLORS.border,
     ...SHADOWS.card,
   },
-  loadingTitle: {
-    color: COLORS.textPrimary,
-    fontSize: 15,
-    fontWeight: '800',
-  },
   errorText: {
-    color: COLORS.danger,
     fontSize: 13,
     textAlign: 'center',
   },
@@ -238,34 +282,17 @@ const styles = StyleSheet.create({
   poolCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
-    borderColor: COLORS.border,
     padding: 15,
     gap: 12,
     ...SHADOWS.card,
   },
-  avatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.surfaceSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: {
-    color: COLORS.textPrimary,
-    fontSize: 14,
-    fontWeight: '900',
-  },
   pairText: {
-    color: COLORS.textPrimary,
     fontSize: 15,
     fontWeight: '900',
   },
   dexText: {
-    color: COLORS.textSecondary,
     fontSize: 11,
     marginTop: 3,
     fontWeight: '600',
@@ -285,7 +312,6 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   triageHint: {
-    color: COLORS.tangerine,
     fontSize: 11,
     fontWeight: '800',
   },

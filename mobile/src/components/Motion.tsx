@@ -1,9 +1,10 @@
 import * as Haptics from 'expo-haptics';
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
   Easing,
+  PanResponder,
   Pressable,
   type PressableProps,
   type StyleProp,
@@ -13,6 +14,7 @@ import {
 } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -98,6 +100,53 @@ export function SpringPressable({
     >
       {children}
     </AnimatedPressable>
+  );
+}
+
+interface SwipeBackContainerProps {
+  enabled?: boolean;
+  onBack: () => void;
+  children: React.ReactNode;
+}
+
+/**
+ * Allows horizontal swipe-to-go-back (left-to-right or right-to-left) on detail views
+ * without interfering with vertical ScrollViews or small taps.
+ */
+export function SwipeBackContainer({
+  enabled = true,
+  onBack,
+  children,
+}: SwipeBackContainerProps) {
+  const onBackRef = useRef(onBack);
+  onBackRef.current = onBack;
+
+  const panResponder = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_evt, gesture) => {
+          if (!enabled) return false;
+          const absDx = Math.abs(gesture.dx);
+          const absDy = Math.abs(gesture.dy);
+          return absDx > 24 && absDx > absDy * 1.6;
+        },
+        onPanResponderRelease: (_evt, gesture) => {
+          if (!enabled) return;
+          const absDx = Math.abs(gesture.dx);
+          const absDy = Math.abs(gesture.dy);
+          if (absDx > 75 && absDx > absDy * 1.4) {
+            Haptics.selectionAsync().catch(() => {});
+            onBackRef.current();
+          }
+        },
+      }),
+    [enabled]
+  );
+
+  return (
+    <View style={{ flex: 1 }} {...panResponder.panHandlers}>
+      {children}
+    </View>
   );
 }
 
@@ -316,6 +365,7 @@ export function ScoreRing({ score, color, trackColor, size = 68 }: ScoreRingProp
 }
 
 function SkeletonBlock({ style }: { style?: StyleProp<ViewStyle> }) {
+  const { isDark } = useTheme();
   const reduceMotion = useReduceMotion();
   const shimmer = useRef(new Animated.Value(0.45)).current;
 
@@ -344,7 +394,11 @@ function SkeletonBlock({ style }: { style?: StyleProp<ViewStyle> }) {
   return (
     <Animated.View
       style={[
-        { backgroundColor: '#EAE1D5', borderRadius: RADIUS.sm, opacity: shimmer },
+        {
+          backgroundColor: isDark ? '#2C2724' : '#EAE1D5',
+          borderRadius: RADIUS.sm,
+          opacity: shimmer,
+        },
         style,
       ]}
     />
@@ -352,9 +406,15 @@ function SkeletonBlock({ style }: { style?: StyleProp<ViewStyle> }) {
 }
 
 export function TriageSkeleton() {
+  const { colors } = useTheme();
   return (
     <View style={skelStyles.stack}>
-      <View style={skelStyles.card}>
+      <View
+        style={[
+          skelStyles.card,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
         <View style={skelStyles.rowBetween}>
           <SkeletonBlock style={{ width: 96, height: 24, borderRadius: RADIUS.pill }} />
           <SkeletonBlock style={{ width: 140, height: 24, borderRadius: RADIUS.pill }} />
@@ -374,7 +434,13 @@ export function TriageSkeleton() {
 
       <View style={skelStyles.grid}>
         {[0, 1, 2, 3].map((i) => (
-          <View key={i} style={skelStyles.tile}>
+          <View
+            key={i}
+            style={[
+              skelStyles.tile,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
             <SkeletonBlock style={{ width: 80, height: 12 }} />
             <SkeletonBlock style={{ width: 96, height: 22 }} />
             <SkeletonBlock style={{ width: 70, height: 11 }} />
@@ -386,10 +452,17 @@ export function TriageSkeleton() {
 }
 
 export function RadarSkeleton() {
+  const { colors } = useTheme();
   return (
     <View style={skelStyles.stack}>
       {[0, 1, 2, 3, 4].map((i) => (
-        <View key={i} style={skelStyles.poolRow}>
+        <View
+          key={i}
+          style={[
+            skelStyles.poolRow,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <SkeletonBlock style={{ width: 44, height: 44, borderRadius: 22 }} />
           <View style={{ flex: 1, gap: 8 }}>
             <SkeletonBlock style={{ width: '52%', height: 16 }} />
@@ -407,11 +480,9 @@ const skelStyles = StyleSheet.create({
     gap: 12,
   },
   card: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: SPACING.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
     gap: 16,
     ...SHADOWS.card,
   },
@@ -427,21 +498,17 @@ const skelStyles = StyleSheet.create({
   },
   tile: {
     width: '48%',
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
     padding: 16,
     borderWidth: 1,
-    borderColor: COLORS.border,
     gap: 8,
   },
   poolRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: 16,
     borderWidth: 1,
-    borderColor: COLORS.border,
   },
 });

@@ -16,11 +16,13 @@ import {
   RadarSkeleton,
   ScoreRing,
   SpringPressable,
+  SwipeBackContainer,
 } from '../components/Motion';
 import { TokenAvatar } from '../components/TokenAvatar';
 import { shortenAddress } from '../services/wallet';
 import { loadSavedWallets, toggleSavedWallet } from '../services/watchlist';
-import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
+import { RADIUS, SHADOWS, SPACING } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
 import type {
   SmartWalletPreset,
   WalletProfileReport,
@@ -29,8 +31,12 @@ import type {
 
 interface Props {
   wallet: WalletSession | null;
+  profile: WalletProfileReport | null;
+  onSetProfile: (profile: WalletProfileReport | null) => void;
   initialAddress: string | null;
   onClearInitialAddress: () => void;
+  backLabel?: string;
+  onBackFromProfile: () => void;
   onInspectToken: (tokenAddress: string) => void;
 }
 
@@ -62,16 +68,20 @@ function fmtAgo(iso: string): string {
 
 export function WalletsScreen({
   wallet,
+  profile,
+  onSetProfile,
   initialAddress,
   onClearInitialAddress,
+  backLabel = '← Recommended',
+  onBackFromProfile,
   onInspectToken,
 }: Props) {
+  const { colors, isDark } = useTheme();
   const [addressInput, setAddressInput] = useState('');
   const [presets, setPresets] = useState<SmartWalletPreset[]>([]);
   const [savedWallets, setSavedWallets] = useState<SmartWalletPreset[]>([]);
   const [filter, setFilter] = useState<DiscoveryFilter>('all');
 
-  const [profile, setProfile] = useState<WalletProfileReport | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [subTab, setSubTab] = useState<SubTab>('holdings');
@@ -84,7 +94,7 @@ export function WalletsScreen({
     setError(null);
     try {
       const res = await fetchWalletProfile(clean);
-      setProfile(res);
+      onSetProfile(res);
       setSubTab('holdings');
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (err) {
@@ -126,514 +136,667 @@ export function WalletsScreen({
   })();
 
   const pnlColor =
-    profile && profile.realizedPnlUsd >= 0 ? COLORS.safe : COLORS.danger;
+    profile && profile.realizedPnlUsd >= 0 ? colors.safe : colors.danger;
   const pnlBg =
-    profile && profile.realizedPnlUsd >= 0 ? COLORS.safeBg : COLORS.dangerBg;
+    profile && profile.realizedPnlUsd >= 0 ? colors.safeBg : colors.dangerBg;
 
   return (
-    <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.content}
-      keyboardShouldPersistTaps="handled"
-      showsVerticalScrollIndicator={false}
-    >
-      {/* Header & Search Bar */}
-      <FadeSlideIn delay={0}>
-        <View style={styles.searchCard}>
-          <View style={styles.topHeader}>
-            <View style={{ flex: 1 }}>
-              <View style={styles.newPill}>
-                <Text style={styles.newPillText}>COINGECKO SOLANA WALLET API</Text>
+    <SwipeBackContainer enabled={Boolean(profile && !loading)} onBack={onBackFromProfile}>
+      <ScrollView
+        style={[styles.scroll, { backgroundColor: colors.bg }]}
+        contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        {/* Header & Search Bar */}
+        <FadeSlideIn delay={0}>
+          <View
+            style={[
+              styles.searchCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.topHeader}>
+              <View style={{ flex: 1 }}>
+                <View style={[styles.newPill, { backgroundColor: colors.lavenderSoft }]}>
+                  <Text style={[styles.newPillText, { color: colors.lavender }]}>
+                    COINGECKO SOLANA WALLET API
+                  </Text>
+                </View>
+                <Text style={[styles.title, { color: colors.textPrimary }]}>
+                  Smart Money Tracker
+                </Text>
+                <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
+                  Inspect live SPL holdings, realized PnL, win rate &amp; DEX trades.
+                </Text>
               </View>
-              <Text style={styles.title}>Smart Money Tracker</Text>
-              <Text style={styles.subtitle}>
-                Inspect live SPL holdings, realized PnL, win rate &amp; DEX trades.
-              </Text>
+              <BreathingOrb
+                size={56}
+                color={colors.lavender}
+                ringColor={colors.lavenderSoft}
+                mood="happy"
+              />
             </View>
-            <BreathingOrb
-              size={56}
-              color={COLORS.lavender}
-              ringColor={COLORS.lavenderSoft}
-              mood="happy"
-            />
-          </View>
 
-          <View style={styles.inputRow}>
-            <TextInput
-              value={addressInput}
-              onChangeText={setAddressInput}
-              placeholder="Paste any Solana wallet address…"
-              placeholderTextColor={COLORS.textMuted}
-              style={styles.input}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              onSubmitEditing={() => runLookup(addressInput)}
-            />
-            <SpringPressable
-              style={[styles.scanBtn, loading && { opacity: 0.6 }]}
-              onPress={() => runLookup(addressInput)}
-              disabled={loading}
-            >
-              <Text style={styles.scanBtnText}>Track</Text>
-            </SpringPressable>
-          </View>
-        </View>
-      </FadeSlideIn>
-
-      {/* Loading Skeleton */}
-      {loading ? <RadarSkeleton /> : null}
-
-      {/* Error */}
-      {error && !loading ? (
-        <View style={styles.errorCard}>
-          <Text style={styles.errorTitle}>Couldn't load wallet</Text>
-          <Text style={styles.errorText}>{error}</Text>
-          <SpringPressable
-            style={styles.backPill}
-            onPress={() => {
-              setError(null);
-              setProfile(null);
-            }}
-          >
-            <Text style={styles.backPillText}>← Back to Recommendations</Text>
-          </SpringPressable>
-        </View>
-      ) : null}
-
-      {/* DISCOVERY VIEW: Recommended Smart Wallets Flow */}
-      {!profile && !loading && !error ? (
-        <View style={styles.stack}>
-          {/* Connected MWA Wallet Shortcut */}
-          {wallet ? (
-            <FadeSlideIn delay={40}>
+            <View style={styles.inputRow}>
+              <TextInput
+                value={addressInput}
+                onChangeText={setAddressInput}
+                placeholder="Paste any Solana wallet address…"
+                placeholderTextColor={colors.textMuted}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.bg,
+                    borderColor: colors.border,
+                    color: colors.textPrimary,
+                  },
+                ]}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                onSubmitEditing={() => runLookup(addressInput)}
+              />
               <SpringPressable
-                style={styles.myWalletCard}
-                onPress={() => runLookup(wallet.publicKey)}
+                style={[
+                  styles.scanBtn,
+                  { backgroundColor: colors.lavender },
+                  loading && { opacity: 0.6 },
+                ]}
+                onPress={() => runLookup(addressInput)}
+                disabled={loading}
               >
-                <View style={styles.myWalletDot} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.myWalletTitle}>Your Connected Seeker Wallet</Text>
-                  <Text style={styles.myWalletSub}>
-                    {shortenAddress(wallet.publicKey, 6)} ·{' '}
-                    {wallet.solBalance !== null ? `${wallet.solBalance.toFixed(2)} SOL` : 'Mainnet'}
-                  </Text>
-                </View>
-                <View style={styles.myWalletCta}>
-                  <Text style={styles.myWalletCtaText}>View PnL →</Text>
-                </View>
+                <Text style={styles.scanBtnText}>Track</Text>
               </SpringPressable>
-            </FadeSlideIn>
-          ) : null}
+            </View>
+          </View>
+        </FadeSlideIn>
 
-          {/* Category Filter Chips */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.filterRow}
+        {/* Loading Skeleton */}
+        {loading ? <RadarSkeleton /> : null}
+
+        {/* Error */}
+        {error && !loading ? (
+          <View
+            style={[
+              styles.errorCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: isDark ? '#5A2426' : '#F7C9CA',
+              },
+            ]}
           >
-            {(
-              [
-                { id: 'all', label: `Recommended (${presets.length})` },
-                { id: 'alpha', label: 'Alpha & Whales' },
-                { id: 'live', label: 'Live Pool Whales' },
-                { id: 'saved', label: `Saved (${savedWallets.length})` },
-              ] as Array<{ id: DiscoveryFilter; label: string }>
-            ).map((chip) => {
-              const active = filter === chip.id;
-              return (
-                <SpringPressable
-                  key={chip.id}
-                  onPress={() => setFilter(chip.id)}
-                  style={[styles.filterPill, active && styles.filterPillActive]}
-                >
-                  <Text
-                    style={[
-                      styles.filterText,
-                      active && styles.filterTextActive,
-                    ]}
-                  >
-                    {chip.label}
-                  </Text>
-                </SpringPressable>
-              );
-            })}
-          </ScrollView>
-
-          {/* Vertical Recommended Smart Wallet Cards */}
-          {visibleList.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyTitle}>
-                {filter === 'saved'
-                  ? 'No saved smart wallets yet'
-                  : 'Loading live smart wallets…'}
-              </Text>
-              <Text style={styles.emptySub}>
-                {filter === 'saved'
-                  ? 'Tap the star icon on any recommended whale below to bookmark it here.'
-                  : 'Tap Recommended to browse curated alpha & live Solana traders.'}
-              </Text>
-            </View>
-          ) : (
-            <View style={styles.list}>
-              {visibleList.map((item, idx) => {
-                const starred = isSaved(item.address);
-                const badgePalette =
-                  item.category === 'live'
-                    ? { bg: COLORS.tangerineSoft, fg: '#B84E0A' }
-                    : item.category === 'alpha'
-                      ? { bg: COLORS.safeBg, fg: COLORS.safe }
-                      : { bg: COLORS.lavenderSoft, fg: COLORS.lavender };
-
-                return (
-                  <FadeSlideIn key={item.address} delay={Math.min(idx * 45, 240)}>
-                    <SpringPressable
-                      style={styles.recCard}
-                      onPress={() => runLookup(item.address)}
-                    >
-                      <View
-                        style={[
-                          styles.recAvatar,
-                          { backgroundColor: badgePalette.bg },
-                        ]}
-                      >
-                        <Text style={[styles.recAvatarText, { color: badgePalette.fg }]}>
-                          {item.label.slice(0, 2).toUpperCase()}
-                        </Text>
-                      </View>
-
-                      <View style={{ flex: 1, gap: 3 }}>
-                        <View style={styles.recTitleRow}>
-                          <Text style={styles.recLabel} numberOfLines={1}>
-                            {item.label}
-                          </Text>
-                          <View
-                            style={[
-                              styles.recTagPill,
-                              { backgroundColor: badgePalette.bg },
-                            ]}
-                          >
-                            <Text style={[styles.recTagText, { color: badgePalette.fg }]}>
-                              {item.tag}
-                            </Text>
-                          </View>
-                        </View>
-                        <Text style={styles.recAddr}>
-                          {shortenAddress(item.address, 6)} · {item.hint}
-                        </Text>
-                      </View>
-
-                      <SpringPressable
-                        style={styles.starBtn}
-                        onPress={(e) => {
-                          e.stopPropagation?.();
-                          handleToggleSave(item);
-                        }}
-                      >
-                        <Text
-                          style={[
-                            styles.starText,
-                            starred && { color: COLORS.sun },
-                          ]}
-                        >
-                          {starred ? '★' : '☆'}
-                        </Text>
-                      </SpringPressable>
-                    </SpringPressable>
-                  </FadeSlideIn>
-                );
-              })}
-            </View>
-          )}
-
-          <CoinGeckoAttribution apiMode="coingecko-analyst" />
-        </View>
-      ) : null}
-
-      {/* DETAIL VIEW: Full Wallet Intelligence Report */}
-      {profile && !loading ? (
-        <View style={styles.stack}>
-          {/* Top Navigation Bar */}
-          <View style={styles.detailNav}>
-            <SpringPressable
-              style={styles.backPill}
-              onPress={() => setProfile(null)}
-            >
-              <Text style={styles.backPillText}>← Recommended</Text>
-            </SpringPressable>
-
+            <Text style={[styles.errorTitle, { color: colors.danger }]}>
+              Couldn't load wallet
+            </Text>
+            <Text style={[styles.errorText, { color: colors.textSecondary }]}>
+              {error}
+            </Text>
             <SpringPressable
               style={[
-                styles.savePill,
-                isSaved(profile.walletAddress) && styles.savePillActive,
+                styles.backPill,
+                { backgroundColor: colors.bg, borderColor: colors.border },
               ]}
-              onPress={() =>
-                handleToggleSave({
-                  address: profile.walletAddress,
-                  label: profile.archetype,
-                  tag: fmtSignedUsd(profile.realizedPnlUsd),
-                  hint: `${profile.totalHoldings} SPL holdings`,
-                  category: 'alpha',
-                })
-              }
+              onPress={() => {
+                setError(null);
+                onSetProfile(null);
+              }}
             >
-              <Text
-                style={[
-                  styles.savePillText,
-                  isSaved(profile.walletAddress) && { color: '#9A6B00' },
-                ]}
-              >
-                {isSaved(profile.walletAddress) ? '★ Saved' : '☆ Save Wallet'}
+              <Text style={[styles.backPillText, { color: colors.textPrimary }]}>
+                ← Back to Recommendations
               </Text>
             </SpringPressable>
           </View>
+        ) : null}
 
-          {/* Hero PnL & Smart Score Card */}
-          <FadeSlideIn delay={0}>
-            <View style={styles.heroCard}>
-              <View style={styles.heroTop}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <View style={styles.archPill}>
-                    <Text style={styles.archText}>{profile.archetype.toUpperCase()}</Text>
-                  </View>
-                  <Text style={styles.walletAddr}>
-                    {shortenAddress(profile.walletAddress, 6)}
-                  </Text>
-                  <Text style={styles.portfolioVal}>{fmtUsd(profile.totalValueUsd)}</Text>
-                  <Text style={styles.portfolioSub}>
-                    {profile.totalHoldings.toLocaleString()} SPL holdings ·{' '}
-                    {profile.totalTokensTraded.toLocaleString()} tokens traded
-                  </Text>
-                </View>
-
-                <View style={styles.ringWrap}>
-                  <ScoreRing
-                    score={profile.smartScore}
-                    color={COLORS.lavender}
-                    trackColor={COLORS.lavenderSoft}
-                    size={74}
-                  />
-                  <View style={styles.ringCenter}>
-                    <Text style={styles.ringScore}>{profile.smartScore}</Text>
-                    <Text style={styles.ringCap}>smart</Text>
-                  </View>
-                </View>
-              </View>
-
-              {/* PnL & Win-Rate Tiles */}
-              <View style={styles.pnlRow}>
-                <View style={[styles.pnlTile, { backgroundColor: pnlBg }]}>
-                  <Text style={styles.pnlLabel}>Realized PnL</Text>
-                  <Text style={[styles.pnlVal, { color: pnlColor }]}>
-                    {fmtSignedUsd(profile.realizedPnlUsd)}
-                  </Text>
-                </View>
-
-                <View style={[styles.pnlTile, { backgroundColor: COLORS.skySoft }]}>
-                  <Text style={styles.pnlLabel}>Unrealized</Text>
-                  <Text style={styles.pnlVal}>
-                    {fmtSignedUsd(profile.unrealizedPnlUsd)}
-                  </Text>
-                </View>
-
-                <View style={[styles.pnlTile, { backgroundColor: COLORS.sunSoft }]}>
-                  <Text style={styles.pnlLabel}>Win Rate</Text>
-                  <Text style={styles.pnlVal}>
-                    {profile.winRatePct !== null ? `${profile.winRatePct}%` : '—'}
-                  </Text>
-                </View>
-              </View>
-            </View>
-          </FadeSlideIn>
-
-          {/* Sub-Tabs */}
-          <View style={styles.subTabRow}>
-            {(
-              [
-                { id: 'holdings', label: `Holdings (${profile.holdings.length})` },
-                { id: 'pnl', label: `Top PnL (${profile.topPnlTokens.length})` },
-                { id: 'trades', label: `Trades (${profile.recentTrades.length})` },
-              ] as Array<{ id: SubTab; label: string }>
-            ).map((t) => {
-              const active = subTab === t.id;
-              return (
+        {/* DISCOVERY VIEW: Recommended Smart Wallets Flow */}
+        {!profile && !loading && !error ? (
+          <View style={styles.stack}>
+            {wallet ? (
+              <FadeSlideIn delay={40}>
                 <SpringPressable
-                  key={t.id}
-                  onPress={() => setSubTab(t.id)}
-                  style={[styles.subTabPill, active && styles.subTabPillActive]}
+                  style={[
+                    styles.myWalletCard,
+                    {
+                      backgroundColor: colors.safeBg,
+                      borderColor: isDark ? '#24523E' : '#BEEAD5',
+                    },
+                  ]}
+                  onPress={() => runLookup(wallet.publicKey)}
                 >
-                  <Text style={[styles.subTabText, active && styles.subTabTextActive]}>
-                    {t.label}
-                  </Text>
+                  <View style={[styles.myWalletDot, { backgroundColor: colors.safe }]} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.myWalletTitle, { color: colors.textPrimary }]}>
+                      Your Connected Seeker Wallet
+                    </Text>
+                    <Text style={[styles.myWalletSub, { color: colors.textSecondary }]}>
+                      {shortenAddress(wallet.publicKey, 6)} ·{' '}
+                      {wallet.solBalance !== null ? `${wallet.solBalance.toFixed(2)} SOL` : 'Mainnet'}
+                    </Text>
+                  </View>
+                  <View style={[styles.myWalletCta, { backgroundColor: colors.safe }]}>
+                    <Text style={styles.myWalletCtaText}>View PnL →</Text>
+                  </View>
                 </SpringPressable>
-              );
-            })}
-          </View>
+              </FadeSlideIn>
+            ) : null}
 
-          {/* HOLDINGS TAB */}
-          {subTab === 'holdings' ? (
-            <View style={styles.list}>
-              {profile.holdings.length === 0 ? (
-                <View style={styles.emptyMini}>
-                  <Text style={styles.emptyMiniText}>No active SPL holdings above $0.01.</Text>
-                </View>
-              ) : (
-                profile.holdings.map((h, i) => {
-                  const isUp = (h.change24hPct ?? 0) >= 0;
-                  const canTriage = h.address && h.address !== '11111111111111111111111111111111';
-                  return (
-                    <FadeSlideIn key={`${h.address}_${i}`} delay={Math.min(i * 35, 220)}>
-                      <SpringPressable
-                        style={styles.rowCard}
-                        onPress={() => {
-                          if (canTriage) onInspectToken(h.address);
-                        }}
-                      >
-                        <TokenAvatar uri={h.imageUrl} symbol={h.symbol} size={42} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.rowTitle}>${h.symbol}</Text>
-                          <Text style={styles.rowSub} numberOfLines={1}>
-                            {h.name} ·{' '}
-                            {h.balance >= 1000
-                              ? h.balance.toLocaleString(undefined, { maximumFractionDigits: 1 })
-                              : h.balance.toFixed(4)}
-                          </Text>
-                        </View>
-                        <View style={styles.rightCol}>
-                          <Text style={styles.rowVal}>{fmtUsd(h.valueUsd)}</Text>
-                          {h.change24hPct !== null ? (
-                            <Text
-                              style={[
-                                styles.rowDelta,
-                                { color: isUp ? COLORS.safe : COLORS.danger },
-                              ]}
-                            >
-                              {isUp ? '+' : ''}
-                              {h.change24hPct.toFixed(1)}%
-                            </Text>
-                          ) : null}
-                        </View>
-                      </SpringPressable>
-                    </FadeSlideIn>
-                  );
-                })
-              )}
-            </View>
-          ) : null}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.filterRow}
+            >
+              {(
+                [
+                  { id: 'all', label: `All (${presets.length})` },
+                  { id: 'alpha', label: `Alpha (${presets.filter((p) => p.category === 'alpha' || p.category === 'whale').length})` },
+                  { id: 'live', label: `Live Smart (${presets.filter((p) => p.category === 'live').length})` },
+                  { id: 'saved', label: `Saved (${savedWallets.length})` },
+                ] as Array<{ id: DiscoveryFilter; label: string }>
+              ).map((chip) => {
+                const active = filter === chip.id;
+                return (
+                  <SpringPressable
+                    key={chip.id}
+                    onPress={() => setFilter(chip.id)}
+                    style={[
+                      styles.filterPill,
+                      {
+                        backgroundColor: active ? colors.textPrimary : colors.surface,
+                        borderColor: active ? colors.textPrimary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.filterText,
+                        { color: active ? colors.textInverse : colors.textSecondary },
+                      ]}
+                    >
+                      {chip.label}
+                    </Text>
+                  </SpringPressable>
+                );
+              })}
+            </ScrollView>
 
-          {/* TOP PNL TAB */}
-          {subTab === 'pnl' ? (
-            <View style={styles.list}>
-              {profile.topPnlTokens.length === 0 ? (
-                <View style={styles.emptyMini}>
-                  <Text style={styles.emptyMiniText}>No realized token PnL stats yet.</Text>
-                </View>
-              ) : (
-                profile.topPnlTokens.map((t, i) => {
-                  const pos = t.realizedPnlUsd >= 0;
-                  return (
-                    <FadeSlideIn key={`${t.address}_${i}`} delay={Math.min(i * 35, 220)}>
-                      <SpringPressable
-                        style={styles.rowCard}
-                        onPress={() => onInspectToken(t.address)}
-                      >
-                        <TokenAvatar uri={t.imageUrl} symbol={t.symbol} size={42} />
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.rowTitle}>${t.symbol}</Text>
-                          <Text style={styles.rowSub}>
-                            {t.totalBuys} buys · {t.totalSells} sells
-                          </Text>
-                        </View>
-                        <View style={styles.rightCol}>
-                          <View
-                            style={[
-                              styles.pnlChip,
-                              { backgroundColor: pos ? COLORS.safeBg : COLORS.dangerBg },
-                            ]}
-                          >
-                            <Text
-                              style={[
-                                styles.pnlChipText,
-                                { color: pos ? COLORS.safe : COLORS.danger },
-                              ]}
-                            >
-                              {fmtSignedUsd(t.realizedPnlUsd)}
-                            </Text>
-                          </View>
-                          <Text style={styles.triageLink}>Triage →</Text>
-                        </View>
-                      </SpringPressable>
-                    </FadeSlideIn>
-                  );
-                })
-              )}
-            </View>
-          ) : null}
+            {visibleList.length === 0 ? (
+              <View
+                style={[
+                  styles.emptyCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
+                <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+                  {filter === 'saved'
+                    ? 'No saved smart wallets yet'
+                    : 'No wallets in this category yet'}
+                </Text>
+                <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
+                  {filter === 'saved'
+                    ? 'Tap the star icon on any recommended smart wallet below to bookmark it here.'
+                    : 'Tap All or Alpha to browse CoinGecko-verified profitable Solana traders.'}
+                </Text>
+              </View>
+            ) : (
+              <View style={styles.list}>
+                {visibleList.map((item, idx) => {
+                  const starred = isSaved(item.address);
+                  const badgePalette =
+                    item.category === 'live'
+                      ? {
+                          bg: colors.tangerineSoft,
+                          fg: isDark ? '#FFA56B' : '#B84E0A',
+                        }
+                      : item.category === 'alpha'
+                        ? { bg: colors.safeBg, fg: colors.safe }
+                        : { bg: colors.lavenderSoft, fg: colors.lavender };
 
-          {/* LIVE TRADES TAB */}
-          {subTab === 'trades' ? (
-            <View style={styles.list}>
-              {profile.recentTrades.length === 0 ? (
-                <View style={styles.emptyMini}>
-                  <Text style={styles.emptyMiniText}>No recent Solana DEX swaps recorded.</Text>
-                </View>
-              ) : (
-                profile.recentTrades.map((tr, i) => {
-                  const isBuy = tr.kind === 'buy';
                   return (
-                    <FadeSlideIn key={`${tr.txHash}_${i}`} delay={Math.min(i * 35, 220)}>
+                    <FadeSlideIn key={item.address} delay={Math.min(idx * 40, 240)}>
                       <SpringPressable
-                        style={styles.rowCard}
-                        onPress={() => {
-                          if (tr.txHash) {
-                            Linking.openURL(`https://solscan.io/tx/${tr.txHash}`);
-                          }
-                        }}
+                        style={[
+                          styles.recCard,
+                          { backgroundColor: colors.surface, borderColor: colors.border },
+                        ]}
+                        onPress={() => runLookup(item.address)}
                       >
                         <View
                           style={[
-                            styles.sidePill,
-                            { backgroundColor: isBuy ? COLORS.safeBg : COLORS.dangerBg },
+                            styles.recAvatar,
+                            { backgroundColor: badgePalette.bg },
                           ]}
+                        >
+                          <Text style={[styles.recAvatarText, { color: badgePalette.fg }]}>
+                            {item.label.slice(0, 2).toUpperCase()}
+                          </Text>
+                        </View>
+
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <View style={styles.recTitleRow}>
+                            <Text
+                              style={[styles.recLabel, { color: colors.textPrimary }]}
+                              numberOfLines={1}
+                            >
+                              {item.label}
+                            </Text>
+                            <View
+                              style={[
+                                styles.recTagPill,
+                                { backgroundColor: badgePalette.bg },
+                              ]}
+                            >
+                              <Text style={[styles.recTagText, { color: badgePalette.fg }]}>
+                                {item.tag}
+                              </Text>
+                            </View>
+                          </View>
+                          <Text style={[styles.recAddr, { color: colors.textSecondary }]}>
+                            {shortenAddress(item.address, 6)} · {item.hint}
+                          </Text>
+                        </View>
+
+                        <SpringPressable
+                          style={[styles.starBtn, { backgroundColor: colors.bg }]}
+                          onPress={(e) => {
+                            e.stopPropagation?.();
+                            handleToggleSave(item);
+                          }}
                         >
                           <Text
                             style={[
-                              styles.sideText,
-                              { color: isBuy ? COLORS.safe : COLORS.danger },
+                              styles.starText,
+                              { color: starred ? colors.sun : colors.textMuted },
                             ]}
                           >
-                            {isBuy ? 'BUY' : 'SELL'}
+                            {starred ? '★' : '☆'}
                           </Text>
-                        </View>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.rowTitle}>{tr.dexName}</Text>
-                          <Text style={styles.rowSub}>
-                            {fmtAgo(tr.timestamp)} · {shortenAddress(tr.txHash, 5)}
-                          </Text>
-                        </View>
-                        <View style={styles.rightCol}>
-                          <Text style={styles.rowVal}>{fmtUsd(tr.volumeUsd)}</Text>
-                          <Text style={styles.triageLink}>Solscan →</Text>
-                        </View>
+                        </SpringPressable>
                       </SpringPressable>
                     </FadeSlideIn>
                   );
-                })
-              )}
-            </View>
-          ) : null}
+                })}
+              </View>
+            )}
 
-          <CoinGeckoAttribution apiMode={profile.apiMode} />
-        </View>
-      ) : null}
-    </ScrollView>
+            <CoinGeckoAttribution apiMode="coingecko-analyst" />
+          </View>
+        ) : null}
+
+        {/* DETAIL VIEW: Full Wallet Intelligence Report */}
+        {profile && !loading ? (
+          <View style={styles.stack}>
+            <View style={styles.detailNav}>
+              <SpringPressable
+                style={[
+                  styles.backPill,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+                onPress={onBackFromProfile}
+              >
+                <Text style={[styles.backPillText, { color: colors.textPrimary }]}>
+                  {backLabel}
+                </Text>
+              </SpringPressable>
+
+              <Text style={[styles.swipeHint, { color: colors.textMuted }]}>
+                Swipe to go back
+              </Text>
+
+              <SpringPressable
+                style={[
+                  styles.savePill,
+                  {
+                    backgroundColor: isSaved(profile.walletAddress)
+                      ? colors.sunSoft
+                      : colors.surface,
+                    borderColor: isSaved(profile.walletAddress)
+                      ? colors.sun
+                      : colors.border,
+                  },
+                ]}
+                onPress={() =>
+                  handleToggleSave({
+                    address: profile.walletAddress,
+                    label: profile.archetype,
+                    tag: fmtSignedUsd(profile.realizedPnlUsd),
+                    hint: `${profile.totalHoldings} SPL holdings`,
+                    category: 'alpha',
+                  })
+                }
+              >
+                <Text
+                  style={[
+                    styles.savePillText,
+                    {
+                      color: isSaved(profile.walletAddress)
+                        ? isDark
+                          ? colors.sun
+                          : '#9A6B00'
+                        : colors.textSecondary,
+                    },
+                  ]}
+                >
+                  {isSaved(profile.walletAddress) ? '★ Saved' : '☆ Save'}
+                </Text>
+              </SpringPressable>
+            </View>
+
+            <FadeSlideIn delay={0}>
+              <View
+                style={[
+                  styles.heroCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
+                <View style={styles.heroTop}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <View style={[styles.archPill, { backgroundColor: colors.lavenderSoft }]}>
+                      <Text style={[styles.archText, { color: colors.lavender }]}>
+                        {profile.archetype.toUpperCase()}
+                      </Text>
+                    </View>
+                    <Text style={[styles.walletAddr, { color: colors.textSecondary }]}>
+                      {shortenAddress(profile.walletAddress, 6)}
+                    </Text>
+                    <Text style={[styles.portfolioVal, { color: colors.textPrimary }]}>
+                      {fmtUsd(profile.totalValueUsd)}
+                    </Text>
+                    <Text style={[styles.portfolioSub, { color: colors.textSecondary }]}>
+                      {profile.totalHoldings.toLocaleString()} SPL holdings ·{' '}
+                      {profile.totalTokensTraded.toLocaleString()} tokens traded
+                    </Text>
+                  </View>
+
+                  <View style={styles.ringWrap}>
+                    <ScoreRing
+                      score={profile.smartScore}
+                      color={colors.lavender}
+                      trackColor={colors.lavenderSoft}
+                      size={74}
+                    />
+                    <View style={styles.ringCenter}>
+                      <Text style={[styles.ringScore, { color: colors.lavender }]}>
+                        {profile.smartScore}
+                      </Text>
+                      <Text style={[styles.ringCap, { color: colors.textMuted }]}>smart</Text>
+                    </View>
+                  </View>
+                </View>
+
+                <View style={styles.pnlRow}>
+                  <View style={[styles.pnlTile, { backgroundColor: pnlBg }]}>
+                    <Text style={[styles.pnlLabel, { color: colors.textSecondary }]}>
+                      Realized PnL
+                    </Text>
+                    <Text style={[styles.pnlVal, { color: pnlColor }]}>
+                      {fmtSignedUsd(profile.realizedPnlUsd)}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.pnlTile, { backgroundColor: colors.skySoft }]}>
+                    <Text style={[styles.pnlLabel, { color: colors.textSecondary }]}>
+                      Unrealized
+                    </Text>
+                    <Text style={[styles.pnlVal, { color: colors.textPrimary }]}>
+                      {fmtSignedUsd(profile.unrealizedPnlUsd)}
+                    </Text>
+                  </View>
+
+                  <View style={[styles.pnlTile, { backgroundColor: colors.sunSoft }]}>
+                    <Text style={[styles.pnlLabel, { color: colors.textSecondary }]}>
+                      Win Rate
+                    </Text>
+                    <Text style={[styles.pnlVal, { color: colors.textPrimary }]}>
+                      {profile.winRatePct !== null ? `${profile.winRatePct}%` : '—'}
+                    </Text>
+                  </View>
+                </View>
+              </View>
+            </FadeSlideIn>
+
+            <View style={styles.subTabRow}>
+              {(
+                [
+                  { id: 'holdings', label: `Holdings (${profile.holdings.length})` },
+                  { id: 'pnl', label: `Top PnL (${profile.topPnlTokens.length})` },
+                  { id: 'trades', label: `Trades (${profile.recentTrades.length})` },
+                ] as Array<{ id: SubTab; label: string }>
+              ).map((t) => {
+                const active = subTab === t.id;
+                return (
+                  <SpringPressable
+                    key={t.id}
+                    onPress={() => setSubTab(t.id)}
+                    style={[
+                      styles.subTabPill,
+                      {
+                        backgroundColor: active ? colors.textPrimary : colors.surface,
+                        borderColor: active ? colors.textPrimary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.subTabText,
+                        { color: active ? colors.textInverse : colors.textSecondary },
+                      ]}
+                    >
+                      {t.label}
+                    </Text>
+                  </SpringPressable>
+                );
+              })}
+            </View>
+
+            {subTab === 'holdings' ? (
+              <View style={styles.list}>
+                {profile.holdings.length === 0 ? (
+                  <View
+                    style={[
+                      styles.emptyMini,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.emptyMiniText, { color: colors.textSecondary }]}>
+                      No active SPL holdings above $0.01.
+                    </Text>
+                  </View>
+                ) : (
+                  profile.holdings.map((h, i) => {
+                    const isUp = (h.change24hPct ?? 0) >= 0;
+                    const canTriage = h.address && h.address !== '11111111111111111111111111111111';
+                    return (
+                      <FadeSlideIn key={`${h.address}_${i}`} delay={Math.min(i * 35, 220)}>
+                        <SpringPressable
+                          style={[
+                            styles.rowCard,
+                            { backgroundColor: colors.surface, borderColor: colors.border },
+                          ]}
+                          onPress={() => {
+                            if (canTriage) onInspectToken(h.address);
+                          }}
+                        >
+                          <TokenAvatar uri={h.imageUrl} symbol={h.symbol} size={42} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+                              ${h.symbol}
+                            </Text>
+                            <Text
+                              style={[styles.rowSub, { color: colors.textSecondary }]}
+                              numberOfLines={1}
+                            >
+                              {h.name} ·{' '}
+                              {h.balance >= 1000
+                                ? h.balance.toLocaleString(undefined, { maximumFractionDigits: 1 })
+                                : h.balance.toFixed(4)}
+                            </Text>
+                          </View>
+                          <View style={styles.rightCol}>
+                            <Text style={[styles.rowVal, { color: colors.textPrimary }]}>
+                              {fmtUsd(h.valueUsd)}
+                            </Text>
+                            {h.change24hPct !== null ? (
+                              <Text
+                                style={[
+                                  styles.rowDelta,
+                                  { color: isUp ? colors.safe : colors.danger },
+                                ]}
+                              >
+                                {isUp ? '+' : ''}
+                                {h.change24hPct.toFixed(1)}%
+                              </Text>
+                            ) : null}
+                          </View>
+                        </SpringPressable>
+                      </FadeSlideIn>
+                    );
+                  })
+                )}
+              </View>
+            ) : null}
+
+            {subTab === 'pnl' ? (
+              <View style={styles.list}>
+                {profile.topPnlTokens.length === 0 ? (
+                  <View
+                    style={[
+                      styles.emptyMini,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.emptyMiniText, { color: colors.textSecondary }]}>
+                      No realized token PnL stats yet.
+                    </Text>
+                  </View>
+                ) : (
+                  profile.topPnlTokens.map((t, i) => {
+                    const pos = t.realizedPnlUsd >= 0;
+                    return (
+                      <FadeSlideIn key={`${t.address}_${i}`} delay={Math.min(i * 35, 220)}>
+                        <SpringPressable
+                          style={[
+                            styles.rowCard,
+                            { backgroundColor: colors.surface, borderColor: colors.border },
+                          ]}
+                          onPress={() => onInspectToken(t.address)}
+                        >
+                          <TokenAvatar uri={t.imageUrl} symbol={t.symbol} size={42} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+                              ${t.symbol}
+                            </Text>
+                            <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
+                              {t.totalBuys} buys · {t.totalSells} sells
+                            </Text>
+                          </View>
+                          <View style={styles.rightCol}>
+                            <View
+                              style={[
+                                styles.pnlChip,
+                                { backgroundColor: pos ? colors.safeBg : colors.dangerBg },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.pnlChipText,
+                                  { color: pos ? colors.safe : colors.danger },
+                                ]}
+                              >
+                                {fmtSignedUsd(t.realizedPnlUsd)}
+                              </Text>
+                            </View>
+                            <Text style={[styles.triageLink, { color: colors.tangerine }]}>
+                              Triage →
+                            </Text>
+                          </View>
+                        </SpringPressable>
+                      </FadeSlideIn>
+                    );
+                  })
+                )}
+              </View>
+            ) : null}
+
+            {subTab === 'trades' ? (
+              <View style={styles.list}>
+                {profile.recentTrades.length === 0 ? (
+                  <View
+                    style={[
+                      styles.emptyMini,
+                      { backgroundColor: colors.surface, borderColor: colors.border },
+                    ]}
+                  >
+                    <Text style={[styles.emptyMiniText, { color: colors.textSecondary }]}>
+                      No recent Solana DEX swaps recorded.
+                    </Text>
+                  </View>
+                ) : (
+                  profile.recentTrades.map((tr, i) => {
+                    const isBuy = tr.kind === 'buy';
+                    return (
+                      <FadeSlideIn key={`${tr.txHash}_${i}`} delay={Math.min(i * 35, 220)}>
+                        <SpringPressable
+                          style={[
+                            styles.rowCard,
+                            { backgroundColor: colors.surface, borderColor: colors.border },
+                          ]}
+                          onPress={() => {
+                            if (tr.txHash) {
+                              Linking.openURL(`https://solscan.io/tx/${tr.txHash}`);
+                            }
+                          }}
+                        >
+                          <View
+                            style={[
+                              styles.sidePill,
+                              { backgroundColor: isBuy ? colors.safeBg : colors.dangerBg },
+                            ]}
+                          >
+                            <Text
+                              style={[
+                                styles.sideText,
+                                { color: isBuy ? colors.safe : colors.danger },
+                              ]}
+                            >
+                              {isBuy ? 'BUY' : 'SELL'}
+                            </Text>
+                          </View>
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
+                              {tr.dexName}
+                            </Text>
+                            <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
+                              {fmtAgo(tr.timestamp)} · {shortenAddress(tr.txHash, 5)}
+                            </Text>
+                          </View>
+                          <View style={styles.rightCol}>
+                            <Text style={[styles.rowVal, { color: colors.textPrimary }]}>
+                              {fmtUsd(tr.volumeUsd)}
+                            </Text>
+                            <Text style={[styles.triageLink, { color: colors.tangerine }]}>
+                              Solscan →
+                            </Text>
+                          </View>
+                        </SpringPressable>
+                      </FadeSlideIn>
+                    );
+                  })
+                )}
+              </View>
+            ) : null}
+
+            <CoinGeckoAttribution apiMode={profile.apiMode} />
+          </View>
+        ) : null}
+      </ScrollView>
+    </SwipeBackContainer>
   );
 }
 
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
-    backgroundColor: COLORS.bg,
   },
   content: {
     padding: SPACING.md,
@@ -641,11 +804,9 @@ const styles = StyleSheet.create({
     paddingBottom: 112,
   },
   searchCard: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: 20,
     borderWidth: 1,
-    borderColor: COLORS.border,
     gap: 16,
     ...SHADOWS.card,
   },
@@ -656,26 +817,22 @@ const styles = StyleSheet.create({
   },
   newPill: {
     alignSelf: 'flex-start',
-    backgroundColor: COLORS.lavenderSoft,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: RADIUS.pill,
     marginBottom: 4,
   },
   newPillText: {
-    color: COLORS.lavender,
     fontSize: 9,
     fontWeight: '900',
     letterSpacing: 0.6,
   },
   title: {
-    color: COLORS.textPrimary,
     fontSize: 22,
     fontWeight: '900',
     letterSpacing: -0.4,
   },
   subtitle: {
-    color: COLORS.textSecondary,
     fontSize: 13,
     lineHeight: 18,
     marginTop: 2,
@@ -688,18 +845,14 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     height: 48,
-    backgroundColor: COLORS.bg,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
-    borderColor: COLORS.border,
-    color: COLORS.textPrimary,
     paddingHorizontal: 16,
     fontSize: 13,
     fontWeight: '600',
   },
   scanBtn: {
     height: 48,
-    backgroundColor: COLORS.lavender,
     borderRadius: RADIUS.pill,
     paddingHorizontal: 20,
     justifyContent: 'center',
@@ -717,9 +870,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: COLORS.safeBg,
     borderWidth: 1,
-    borderColor: '#BEEAD5',
     borderRadius: RADIUS.xl,
     padding: 16,
     ...SHADOWS.card,
@@ -728,21 +879,17 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: COLORS.safe,
   },
   myWalletTitle: {
-    color: COLORS.textPrimary,
     fontSize: 14,
     fontWeight: '900',
   },
   myWalletSub: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '600',
     marginTop: 2,
   },
   myWalletCta: {
-    backgroundColor: COLORS.safe,
     paddingHorizontal: 12,
     paddingVertical: 8,
     borderRadius: RADIUS.pill,
@@ -759,32 +906,20 @@ const styles = StyleSheet.create({
     minHeight: 44,
     paddingHorizontal: 14,
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  filterPillActive: {
-    backgroundColor: COLORS.textPrimary,
-    borderColor: COLORS.textPrimary,
-  },
   filterText: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '800',
-  },
-  filterTextActive: {
-    color: '#FFFFFF',
   },
   recCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
-    borderColor: COLORS.border,
     padding: 16,
     ...SHADOWS.card,
   },
@@ -806,7 +941,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   recLabel: {
-    color: COLORS.textPrimary,
     fontSize: 15,
     fontWeight: '900',
   },
@@ -821,7 +955,6 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   recAddr: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -829,60 +962,50 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: COLORS.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },
   starText: {
     fontSize: 20,
-    color: COLORS.textMuted,
   },
   detailNav: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 12,
+    gap: 8,
   },
   backPill: {
     minHeight: 44,
     paddingHorizontal: 16,
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
   backPillText: {
-    color: COLORS.textPrimary,
     fontSize: 12,
     fontWeight: '800',
   },
+  swipeHint: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
   savePill: {
     minHeight: 44,
-    paddingHorizontal: 16,
+    paddingHorizontal: 14,
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  savePillActive: {
-    backgroundColor: COLORS.sunSoft,
-    borderColor: '#F5DF9A',
-  },
   savePillText: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '800',
   },
   heroCard: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: 20,
     borderWidth: 1,
-    borderColor: COLORS.border,
     gap: 16,
     ...SHADOWS.card,
   },
@@ -893,25 +1016,21 @@ const styles = StyleSheet.create({
   },
   archPill: {
     alignSelf: 'flex-start',
-    backgroundColor: COLORS.lavenderSoft,
     paddingHorizontal: 11,
     paddingVertical: 4,
     borderRadius: RADIUS.pill,
   },
   archText: {
-    color: COLORS.lavender,
     fontSize: 10,
     fontWeight: '900',
     letterSpacing: 0.6,
   },
   walletAddr: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '700',
     fontFamily: 'monospace',
   },
   portfolioVal: {
-    color: COLORS.textPrimary,
     fontSize: 28,
     fontWeight: '900',
     letterSpacing: -0.6,
@@ -919,7 +1038,6 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   portfolioSub: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -934,13 +1052,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   ringScore: {
-    color: COLORS.lavender,
     fontSize: 20,
     fontWeight: '900',
     lineHeight: 22,
   },
   ringCap: {
-    color: COLORS.textMuted,
     fontSize: 10,
     fontWeight: '700',
   },
@@ -955,12 +1071,10 @@ const styles = StyleSheet.create({
     gap: 3,
   },
   pnlLabel: {
-    color: COLORS.textSecondary,
     fontSize: 11,
     fontWeight: '700',
   },
   pnlVal: {
-    color: COLORS.textPrimary,
     fontSize: 14,
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
@@ -973,24 +1087,14 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: 46,
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 8,
   },
-  subTabPillActive: {
-    backgroundColor: COLORS.textPrimary,
-    borderColor: COLORS.textPrimary,
-  },
   subTabText: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '800',
-  },
-  subTabTextActive: {
-    color: '#FFFFFF',
   },
   list: {
     gap: 10,
@@ -999,20 +1103,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
-    borderColor: COLORS.border,
     padding: 16,
     ...SHADOWS.card,
   },
   rowTitle: {
-    color: COLORS.textPrimary,
     fontSize: 15,
     fontWeight: '900',
   },
   rowSub: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     marginTop: 2,
     fontWeight: '600',
@@ -1022,7 +1122,6 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   rowVal: {
-    color: COLORS.textPrimary,
     fontSize: 15,
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
@@ -1043,7 +1142,6 @@ const styles = StyleSheet.create({
     fontVariant: ['tabular-nums'],
   },
   triageLink: {
-    color: COLORS.tangerine,
     fontSize: 11,
     fontWeight: '800',
   },
@@ -1059,54 +1157,43 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   emptyMini: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.lg,
     padding: SPACING.lg,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: COLORS.border,
   },
   emptyMiniText: {
-    color: COLORS.textSecondary,
     fontSize: 13,
     fontWeight: '600',
   },
   errorCard: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: SPACING.lg,
     borderWidth: 1,
-    borderColor: '#F7C9CA',
     alignItems: 'center',
     gap: 10,
   },
   errorTitle: {
-    color: COLORS.danger,
     fontSize: 15,
     fontWeight: '900',
   },
   errorText: {
-    color: COLORS.textSecondary,
     fontSize: 13,
     textAlign: 'center',
   },
   emptyCard: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: SPACING.xl,
     borderWidth: 1,
-    borderColor: COLORS.border,
     alignItems: 'center',
     gap: 8,
     ...SHADOWS.card,
   },
   emptyTitle: {
-    color: COLORS.textPrimary,
     fontSize: 16,
     fontWeight: '900',
   },
   emptySub: {
-    color: COLORS.textSecondary,
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 19,

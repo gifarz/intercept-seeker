@@ -1,7 +1,8 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import Svg, { Defs, LinearGradient, Path, Stop } from 'react-native-svg';
-import { COLORS, RADIUS } from '../theme';
+import { RADIUS } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
 import type { OhlcvCandle } from '../types';
 
 interface Props {
@@ -11,10 +12,14 @@ interface Props {
 }
 
 export function SparklineChart({ candles, width = 300, height = 84 }: Props) {
+  const { colors } = useTheme();
+
   if (!candles || candles.length < 2) {
     return (
-      <View style={[styles.empty, { height }]}>
-        <Text style={styles.emptyText}>Not enough 5m candles yet for this pool</Text>
+      <View style={[styles.empty, { height, backgroundColor: colors.surfaceSoft }]}>
+        <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+          Not enough 5m candles yet for this pool
+        </Text>
       </View>
     );
   }
@@ -25,7 +30,7 @@ export function SparklineChart({ candles, width = 300, height = 84 }: Props) {
   const range = max - min || max * 0.01 || 1;
 
   const isUp = closes[closes.length - 1] >= closes[0];
-  const strokeColor = isUp ? COLORS.safe : COLORS.danger;
+  const strokeColor = isUp ? colors.safe : colors.danger;
   const padY = 8;
   const innerH = height - padY * 2;
 
@@ -46,7 +51,7 @@ export function SparklineChart({ candles, width = 300, height = 84 }: Props) {
       <Svg width="100%" height={height} viewBox={`0 0 ${width} ${height}`} preserveAspectRatio="none">
         <Defs>
           <LinearGradient id="sparkWarmFill" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0%" stopColor={strokeColor} stopOpacity={0.22} />
+            <Stop offset="0%" stopColor={strokeColor} stopOpacity={0.25} />
             <Stop offset="100%" stopColor={strokeColor} stopOpacity={0.01} />
           </LinearGradient>
         </Defs>
@@ -74,10 +79,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     borderRadius: RADIUS.md,
-    backgroundColor: COLORS.surfaceSoft,
   },
   emptyText: {
-    color: COLORS.textMuted,
     fontSize: 12,
     fontWeight: '600',
   },

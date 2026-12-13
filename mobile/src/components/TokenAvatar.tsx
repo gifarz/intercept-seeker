@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
-import { COLORS } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
 
 interface Props {
   uri: string | null | undefined;
@@ -8,23 +8,20 @@ interface Props {
   size?: number;
 }
 
-const FALLBACK_BG = [
-  '#FFE9D6',
-  '#E6F7EF',
-  '#EAF2FF',
-  '#F1EEFF',
-  '#FFF4D4',
-];
+const LIGHT_FALLBACK = ['#FFE9D6', '#E6F7EF', '#EAF2FF', '#F1EEFF', '#FFF4D4'];
+const DARK_FALLBACK = ['#332318', '#173126', '#19263A', '#26203D', '#322915'];
 
-function pickColor(symbol: string): string {
+function pickColor(symbol: string, isDark: boolean): string {
+  const palette = isDark ? DARK_FALLBACK : LIGHT_FALLBACK;
   let hash = 0;
   for (let i = 0; i < symbol.length; i++) {
-    hash = (hash * 31 + symbol.charCodeAt(i)) % FALLBACK_BG.length;
+    hash = (hash * 31 + symbol.charCodeAt(i)) % palette.length;
   }
-  return FALLBACK_BG[Math.abs(hash) % FALLBACK_BG.length];
+  return palette[Math.abs(hash) % palette.length];
 }
 
 export function TokenAvatar({ uri, symbol, size = 44 }: Props) {
+  const { colors, isDark } = useTheme();
   const [failed, setFailed] = useState(false);
 
   const validUri =
@@ -38,7 +35,13 @@ export function TokenAvatar({ uri, symbol, size = 44 }: Props) {
       <View
         style={[
           styles.frame,
-          { width: size, height: size, borderRadius: size / 2 },
+          {
+            width: size,
+            height: size,
+            borderRadius: size / 2,
+            backgroundColor: colors.surface,
+            borderColor: colors.border,
+          },
         ]}
       >
         <Image
@@ -59,14 +62,18 @@ export function TokenAvatar({ uri, symbol, size = 44 }: Props) {
           width: size,
           height: size,
           borderRadius: size / 2,
-          backgroundColor: pickColor(symbol || 'T'),
+          backgroundColor: pickColor(symbol || 'T', isDark),
+          borderColor: colors.border,
         },
       ]}
     >
       <Text
         style={[
           styles.fallbackText,
-          { fontSize: Math.max(11, Math.round(size * 0.34)) },
+          {
+            color: colors.textPrimary,
+            fontSize: Math.max(11, Math.round(size * 0.34)),
+          },
         ]}
       >
         {(symbol || '??').replace(/^\$/, '').slice(0, 2).toUpperCase()}
@@ -77,9 +84,7 @@ export function TokenAvatar({ uri, symbol, size = 44 }: Props) {
 
 const styles = StyleSheet.create({
   frame: {
-    backgroundColor: COLORS.surface,
     borderWidth: 1,
-    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
     overflow: 'hidden',
@@ -88,10 +93,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(38, 35, 33, 0.06)',
   },
   fallbackText: {
-    color: COLORS.textPrimary,
     fontWeight: '900',
   },
 });

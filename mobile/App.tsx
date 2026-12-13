@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
+  BackHandler,
   Easing,
   type LayoutChangeEvent,
   StyleSheet,
@@ -13,6 +14,7 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
 import { fetchTriageReport } from './src/api/client';
 import { BrandLogo } from './src/components/BrandLogo';
 import {
@@ -39,8 +41,14 @@ import {
   connectMobileWallet,
   disconnectMobileWallet,
 } from './src/services/wallet';
-import { COLORS, RADIUS, SHADOWS, SPACING } from './src/theme';
-import type { LiquidityGuard, TriageReport, WalletSession } from './src/types';
+import { RADIUS, SHADOWS, SPACING } from './src/theme';
+import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
+import type {
+  LiquidityGuard,
+  TriageReport,
+  WalletProfileReport,
+  WalletSession,
+} from './src/types';
 
 type TabKey = 'intercept' | 'radar' | 'wallets' | 'guards';
 const TABS: Array<{ key: TabKey; label: string }> = [
@@ -50,7 +58,36 @@ const TABS: Array<{ key: TabKey; label: string }> = [
   { key: 'guards', label: 'Guards' },
 ];
 
+function ThemeToggleIcon({ isDark, color }: { isDark: boolean; color: string }) {
+  if (isDark) {
+    return (
+      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+        <Circle cx="12" cy="12" r="4.2" stroke={color} strokeWidth="2.1" />
+        <Path
+          d="M12 2.5V5M12 19V21.5M2.5 12H5M19 12H21.5M5.3 5.3L7.1 7.1M16.9 16.9L18.7 18.7M18.7 5.3L16.9 7.1M7.1 16.9L5.3 18.7"
+          stroke={color}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+      </Svg>
+    );
+  }
+  return (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M20 14.5A8.5 8.5 0 0 1 9.5 4A8.5 8.5 0 1 0 20 14.5Z"
+        stroke={color}
+        strokeWidth="2.1"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 function InterceptAppInner() {
+  const { colors, isDark, toggleTheme } = useTheme();
+
   const [activeTab, setActiveTab] = useState<TabKey>('intercept');
   const [report, setReport] = useState<TriageReport | null>(null);
   const [loading, setLoading] = useState(false);
@@ -60,10 +97,14 @@ function InterceptAppInner() {
   const [connectingWallet, setConnectingWallet] = useState(false);
   const [walletModalVisible, setWalletModalVisible] = useState(false);
   const [guards, setGuards] = useState<LiquidityGuard[]>([]);
+
+  const [walletProfile, setWalletProfile] = useState<WalletProfileReport | null>(null);
   const [pendingWalletAddress, setPendingWalletAddress] = useState<string | null>(null);
+
+  const [triageReturnTab, setTriageReturnTab] = useState<TabKey | null>(null);
+  const [walletReturnTab, setWalletReturnTab] = useState<TabKey | null>(null);
   const [showSplash, setShowSplash] = useState(true);
 
-  // Animated floating dock pill + smooth screen cross-fade
   const [dockWidth, setDockWidth] = useState(0);
   const indicatorX = useRef(new Animated.Value(0)).current;
   const screenOpacity = useRef(new Animated.Value(1)).current;
@@ -113,16 +154,9 @@ function InterceptAppInner() {
     indicatorX.setValue(idx * slotWidth);
   };
 
-  const handleInspectWallet = useCallback(
-    (walletAddress: string) => {
-      setPendingWalletAddress(walletAddress);
-      switchTab('wallets');
-    },
-    [switchTab]
-  );
-
   const runTriage = useCallback(
-    async (rawInput: string) => {
+    async (rawInput: string, returnTo?: TabKey) => {
+      setTriageReturnTab(returnTo ?? null);
       switchTab('intercept');
       setLoading(true);
       setError(null);
@@ -145,6 +179,66 @@ function InterceptAppInner() {
     [switchTab]
   );
 
+  const handleBackFromReport = useCallback(() => {
+    setReport(null);
+    setError(null);
+    const dest = triageReturnTab;
+    setTriageReturnTab(null);
+    if (dest && dest !== 'intercept') {
+      switchTab(dest);
+    }
+  }, [switchTab, triageReturnTab]);
+
+  const handleInspectWallet = useCallback(
+    (walletAddress: string, returnTo?: TabKey) => {
+      setWalletReturnTab(returnTo ?? null);
+      setPendingWalletAddress(walletAddress);
+      switchTab('wallets');
+    },
+    [switchTab]
+  );
+
+  const handleBackFromWalletProfile = useCallback(() => {
+    setWalletProfile(null);
+    const dest = walletReturnTab;
+    setWalletReturnTab(null);
+    if (dest && dest !== 'wallets') {
+      switchTab(dest);
+    }
+  }, [switchTab, walletReturnTab]);
+
+  // Android Hardware Back / System Edge-Swipe Back
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (walletModalVisible) {
+        setWalletModalVisible(false);
+        return true;
+      }
+      if (activeTab === 'wallets' && walletProfile) {
+        handleBackFromWalletProfile();
+        return true;
+      }
+      if (activeTab === 'intercept' && report) {
+        handleBackFromReport();
+        return true;
+      }
+      if (activeTab !== 'intercept') {
+        switchTab('intercept');
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [
+    activeTab,
+    handleBackFromReport,
+    handleBackFromWalletProfile,
+    report,
+    switchTab,
+    walletModalVisible,
+    walletProfile,
+  ]);
+
   useEffect(() => {
     loadGuards().then(setGuards);
   }, []);
@@ -163,7 +257,7 @@ function InterceptAppInner() {
     const sub = Notifications.addNotificationResponseReceivedListener((response) => {
       const tokenAddress = response.notification.request.content.data?.tokenAddress;
       if (typeof tokenAddress === 'string' && tokenAddress.length > 0) {
-        runTriage(tokenAddress);
+        runTriage(tokenAddress, 'guards');
       }
     });
     return () => sub.remove();
@@ -212,25 +306,56 @@ function InterceptAppInner() {
 
   const slotWidth = dockWidth > 0 ? (dockWidth - 12) / TABS.length : 0;
 
-  return (
-    <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-      <StatusBar style="dark" />
+  const triageBackLabel =
+    triageReturnTab === 'radar'
+      ? '← Back to Radar'
+      : triageReturnTab === 'wallets'
+        ? '← Back to Wallet'
+        : triageReturnTab === 'guards'
+          ? '← Back to Guards'
+          : '← Back';
 
-      {/* Calm Warm Header */}
-      <View style={styles.header}>
+  const walletBackLabel =
+    walletReturnTab === 'intercept' ? '← Back to Token HUD' : '← Recommended';
+
+  return (
+    <SafeAreaView
+      style={[styles.safeArea, { backgroundColor: colors.bg }]}
+      edges={['top', 'bottom']}
+    >
+      <StatusBar style={isDark ? 'light' : 'dark'} />
+
+      {/* Header with BrandLogo, Theme Toggle & Wallet Pill */}
+      <View style={[styles.header, { backgroundColor: colors.bg }]}>
         <View style={styles.brandRow}>
           <BrandLogo size={38} />
           <View>
-            <Text style={styles.brand}>Intercept</Text>
-            <Text style={styles.brandSub}>Solana Long-Tail Guard</Text>
+            <Text style={[styles.brand, { color: colors.textPrimary }]}>Intercept</Text>
+            <Text style={[styles.brandSub, { color: colors.textMuted }]}>
+              Solana Long-Tail Guard
+            </Text>
           </View>
         </View>
-        <WalletPill
-          wallet={wallet}
-          connecting={connectingWallet}
-          onConnect={handleConnectWallet}
-          onOpenDetails={() => setWalletModalVisible(true)}
-        />
+
+        <View style={styles.headerActions}>
+          <SpringPressable
+            onPress={toggleTheme}
+            style={[
+              styles.themeBtn,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+            accessibilityLabel="Toggle light or dark mode"
+          >
+            <ThemeToggleIcon isDark={isDark} color={colors.textPrimary} />
+          </SpringPressable>
+
+          <WalletPill
+            wallet={wallet}
+            connecting={connectingWallet}
+            onConnect={handleConnectWallet}
+            onOpenDetails={() => setWalletModalVisible(true)}
+          />
+        </View>
       </View>
 
       {/* Smooth Cross-Fading Screen Body */}
@@ -246,45 +371,61 @@ function InterceptAppInner() {
             loading={loading}
             error={error}
             wallet={wallet}
-            onRunTriage={runTriage}
-            onInspectWallet={handleInspectWallet}
+            backLabel={triageBackLabel}
+            onBackFromReport={handleBackFromReport}
+            onRunTriage={(input) => runTriage(input)}
+            onInspectWallet={(addr) => handleInspectWallet(addr, 'intercept')}
             onConnectWallet={handleConnectWallet}
             onArmGuard={handleArmGuard}
           />
         ) : activeTab === 'radar' ? (
-          <RadarScreen onSelectToken={runTriage} />
+          <RadarScreen onSelectToken={(addr) => runTriage(addr, 'radar')} />
         ) : activeTab === 'wallets' ? (
           <WalletsScreen
             wallet={wallet}
+            profile={walletProfile}
+            onSetProfile={setWalletProfile}
             initialAddress={pendingWalletAddress}
             onClearInitialAddress={() => setPendingWalletAddress(null)}
-            onInspectToken={runTriage}
+            backLabel={walletBackLabel}
+            onBackFromProfile={handleBackFromWalletProfile}
+            onInspectToken={(addr) => runTriage(addr, 'wallets')}
           />
         ) : (
           <GuardsScreen
             guards={guards}
             onUpdateGuards={handleUpdateGuards}
             onRemoveGuard={handleRemoveGuard}
-            onInspectToken={runTriage}
+            onInspectToken={(addr) => runTriage(addr, 'guards')}
           />
         )}
       </Animated.View>
 
-      {/* Floating Headspace-Style Pill Dock with Sliding Spring Indicator */}
+      {/* Floating Pill Dock */}
       <View style={styles.dockOuter} pointerEvents="box-none">
-        <View style={styles.dock} onLayout={handleDockLayout}>
+        <View
+          style={[
+            styles.dock,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+          onLayout={handleDockLayout}
+        >
           {slotWidth > 0 ? (
             <Animated.View
               style={[
                 styles.dockIndicator,
-                { width: slotWidth, transform: [{ translateX: indicatorX }] },
+                {
+                  width: slotWidth,
+                  backgroundColor: colors.tangerine,
+                  transform: [{ translateX: indicatorX }],
+                },
               ]}
             />
           ) : null}
 
           {TABS.map((tab) => {
             const active = activeTab === tab.key;
-            const iconColor = active ? '#FFFFFF' : COLORS.textSecondary;
+            const iconColor = active ? '#FFFFFF' : colors.textSecondary;
             const label =
               tab.key === 'guards' && guards.length > 0
                 ? `${tab.label} (${guards.length})`
@@ -306,7 +447,11 @@ function InterceptAppInner() {
                   <GuardIcon color={iconColor} size={16} />
                 )}
                 <Text
-                  style={[styles.dockLabel, active && styles.dockLabelActive]}
+                  style={[
+                    styles.dockLabel,
+                    { color: active ? '#FFFFFF' : colors.textSecondary },
+                    active && styles.dockLabelActive,
+                  ]}
                   numberOfLines={1}
                 >
                   {label}
@@ -322,7 +467,7 @@ function InterceptAppInner() {
         visible={walletModalVisible}
         wallet={wallet}
         onClose={() => setWalletModalVisible(false)}
-        onViewPortfolio={handleInspectWallet}
+        onViewPortfolio={(addr) => handleInspectWallet(addr, activeTab)}
         onDisconnect={handleDisconnectWallet}
       />
 
@@ -335,7 +480,9 @@ function InterceptAppInner() {
 export default function App() {
   return (
     <SafeAreaProvider>
-      <InterceptAppInner />
+      <ThemeProvider>
+        <InterceptAppInner />
+      </ThemeProvider>
     </SafeAreaProvider>
   );
 }
@@ -343,7 +490,6 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: COLORS.bg,
   },
   header: {
     flexDirection: 'row',
@@ -351,7 +497,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingHorizontal: SPACING.md,
     paddingVertical: 12,
-    backgroundColor: COLORS.bg,
+    gap: 8,
   },
   brandRow: {
     flexDirection: 'row',
@@ -359,16 +505,28 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   brand: {
-    color: COLORS.textPrimary,
     fontSize: 20,
     fontWeight: '900',
     letterSpacing: -0.5,
   },
   brandSub: {
-    color: COLORS.textMuted,
     fontSize: 11,
     fontWeight: '600',
     marginTop: -1,
+  },
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  themeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...SHADOWS.card,
   },
   body: {
     flex: 1,
@@ -384,11 +542,9 @@ const styles = StyleSheet.create({
   dock: {
     width: '100%',
     flexDirection: 'row',
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.pill,
     padding: 6,
     borderWidth: 1,
-    borderColor: COLORS.border,
     ...SHADOWS.floating,
   },
   dockIndicator: {
@@ -397,7 +553,6 @@ const styles = StyleSheet.create({
     bottom: 6,
     left: 6,
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.tangerine,
   },
   dockItem: {
     flex: 1,
@@ -409,12 +564,10 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dockLabel: {
-    color: COLORS.textSecondary,
     fontSize: 11,
     fontWeight: '800',
   },
   dockLabelActive: {
-    color: '#FFFFFF',
     fontWeight: '900',
   },
 });

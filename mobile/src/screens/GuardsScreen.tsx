@@ -12,7 +12,8 @@ import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
 import { BreathingOrb, FadeSlideIn, SpringPressable } from '../components/Motion';
 import { TokenAvatar } from '../components/TokenAvatar';
 import { sendGuardAlertNotification } from '../services/guard';
-import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
+import { RADIUS, SHADOWS, SPACING } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
 import type { LiquidityGuard } from '../types';
 
 interface Props {
@@ -34,6 +35,7 @@ export function GuardsScreen({
   onRemoveGuard,
   onInspectToken,
 }: Props) {
+  const { colors } = useTheme();
   const [checking, setChecking] = useState(false);
 
   const handleCheckAll = async () => {
@@ -93,27 +95,40 @@ export function GuardsScreen({
 
   return (
     <ScrollView
-      style={styles.scroll}
+      style={[styles.scroll, { backgroundColor: colors.bg }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
     >
       <FadeSlideIn delay={0}>
-        <View style={styles.heroCard}>
+        <View
+          style={[
+            styles.heroCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <View style={{ flex: 1, gap: 4 }}>
-            <Text style={styles.title}>Liquidity Guards</Text>
-            <Text style={styles.subtitle}>
+            <Text style={[styles.title, { color: colors.textPrimary }]}>
+              Liquidity Guards
+            </Text>
+            <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
               Sleep easy. We watch CoinGecko pool reserves and alert you if LP drops &gt;20% or hits +50%.
             </Text>
           </View>
           <SpringPressable
-            style={[styles.checkBtn, (checking || guards.length === 0) && { opacity: 0.45 }]}
+            style={[
+              styles.checkBtn,
+              { backgroundColor: colors.textPrimary },
+              (checking || guards.length === 0) && { opacity: 0.45 },
+            ]}
             onPress={handleCheckAll}
             disabled={checking || guards.length === 0}
           >
             {checking ? (
-              <ActivityIndicator size="small" color="#FFFFFF" />
+              <ActivityIndicator size="small" color={colors.textInverse} />
             ) : (
-              <Text style={styles.checkBtnText}>Refresh</Text>
+              <Text style={[styles.checkBtnText, { color: colors.textInverse }]}>
+                Refresh
+              </Text>
             )}
           </SpringPressable>
         </View>
@@ -121,11 +136,23 @@ export function GuardsScreen({
 
       {guards.length === 0 ? (
         <FadeSlideIn delay={80}>
-          <View style={styles.emptyCard}>
-            <BreathingOrb size={78} color={COLORS.lavender} ringColor={COLORS.lavenderSoft} mood="calm" />
-            <Text style={styles.emptyTitle}>No guards armed yet</Text>
-            <Text style={styles.emptySub}>
-              Inspect any Solana token on the Intercept tab and tap "Arm Guard" to watch its live pool health.
+          <View
+            style={[
+              styles.emptyCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <BreathingOrb
+              size={78}
+              color={colors.lavender}
+              ringColor={colors.lavenderSoft}
+              mood="calm"
+            />
+            <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
+              No guards armed yet
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
+              Inspect any Solana token on the HUD tab and tap "Arm Guard" to watch its live pool health.
             </Text>
           </View>
         </FadeSlideIn>
@@ -137,20 +164,29 @@ export function GuardsScreen({
               : 0;
           const badge =
             g.status === 'TRIGGERED_LP'
-              ? { color: COLORS.danger, bg: COLORS.dangerBg, label: 'LP ALERT' }
+              ? { color: colors.danger, bg: colors.dangerBg, label: 'LP ALERT' }
               : g.status === 'TRIGGERED_TP'
-                ? { color: COLORS.safe, bg: COLORS.safeBg, label: 'PROFIT HIT' }
-                : { color: COLORS.geckoLime, bg: COLORS.geckoSoft, label: 'WATCHING' };
+                ? { color: colors.safe, bg: colors.safeBg, label: 'PROFIT HIT' }
+                : { color: colors.geckoLime, bg: colors.geckoSoft, label: 'WATCHING' };
 
           return (
             <FadeSlideIn key={g.id} delay={index * 60}>
-              <View style={styles.guardCard}>
+              <View
+                style={[
+                  styles.guardCard,
+                  { backgroundColor: colors.surface, borderColor: colors.border },
+                ]}
+              >
                 <View style={styles.guardTop}>
                   <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
                     <TokenAvatar uri={g.imageUrl} symbol={g.symbol} size={40} />
                     <View>
-                      <Text style={styles.guardSymbol}>${g.symbol}</Text>
-                      <Text style={styles.guardName}>{g.name}</Text>
+                      <Text style={[styles.guardSymbol, { color: colors.textPrimary }]}>
+                        ${g.symbol}
+                      </Text>
+                      <Text style={[styles.guardName, { color: colors.textSecondary }]}>
+                        {g.name}
+                      </Text>
                     </View>
                   </View>
                   <View style={[styles.statusPill, { backgroundColor: badge.bg }]}>
@@ -160,25 +196,25 @@ export function GuardsScreen({
                   </View>
                 </View>
 
-                <View style={styles.metricsBand}>
-                  <Text style={styles.metricLine}>
+                <View style={[styles.metricsBand, { backgroundColor: colors.bg }]}>
+                  <Text style={[styles.metricLine, { color: colors.textPrimary }]}>
                     LP {fmtUsd(g.initialLiquidityUsd)} → {fmtUsd(g.lastLiquidityUsd)} ({lpDelta >= 0 ? '+' : ''}
                     {lpDelta.toFixed(1)}%)
                   </Text>
-                  <Text style={styles.metricSub}>
+                  <Text style={[styles.metricSub, { color: colors.textSecondary }]}>
                     Triggers at -{g.lpDropAlertPct}% LP drain or +{g.takeProfitPct}% gain
                   </Text>
                 </View>
 
                 <View style={styles.btnRow}>
                   <SpringPressable
-                    style={styles.openBtn}
+                    style={[styles.openBtn, { backgroundColor: colors.tangerine }]}
                     onPress={() => onInspectToken(g.tokenAddress)}
                   >
                     <Text style={styles.openBtnText}>Open HUD</Text>
                   </SpringPressable>
                   <SpringPressable
-                    style={styles.simBtn}
+                    style={[styles.simBtn, { backgroundColor: colors.surfaceSoft }]}
                     onPress={() =>
                       sendGuardAlertNotification({
                         symbol: g.symbol,
@@ -188,10 +224,17 @@ export function GuardsScreen({
                       })
                     }
                   >
-                    <Text style={styles.simBtnText}>Test Alert</Text>
+                    <Text style={[styles.simBtnText, { color: colors.textPrimary }]}>
+                      Test Alert
+                    </Text>
                   </SpringPressable>
-                  <SpringPressable style={styles.delBtn} onPress={() => onRemoveGuard(g.id)}>
-                    <Text style={styles.delBtnText}>Remove</Text>
+                  <SpringPressable
+                    style={[styles.delBtn, { backgroundColor: colors.dangerBg }]}
+                    onPress={() => onRemoveGuard(g.id)}
+                  >
+                    <Text style={[styles.delBtnText, { color: colors.danger }]}>
+                      Remove
+                    </Text>
                   </SpringPressable>
                 </View>
               </View>
@@ -208,7 +251,6 @@ export function GuardsScreen({
 const styles = StyleSheet.create({
   scroll: {
     flex: 1,
-    backgroundColor: COLORS.bg,
   },
   content: {
     padding: SPACING.md,
@@ -219,62 +261,53 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: SPACING.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
     ...SHADOWS.card,
   },
   title: {
-    color: COLORS.textPrimary,
     fontSize: 22,
     fontWeight: '900',
     letterSpacing: -0.4,
   },
   subtitle: {
-    color: COLORS.textSecondary,
     fontSize: 13,
     lineHeight: 18,
   },
   checkBtn: {
-    backgroundColor: COLORS.textPrimary,
+    minHeight: 44,
     paddingHorizontal: 16,
     paddingVertical: 11,
     borderRadius: RADIUS.pill,
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   checkBtnText: {
-    color: '#FFFFFF',
     fontSize: 12,
     fontWeight: '800',
   },
   emptyCard: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
-    borderColor: COLORS.border,
     padding: SPACING.xl,
     alignItems: 'center',
     gap: 10,
     ...SHADOWS.card,
   },
   emptyTitle: {
-    color: COLORS.textPrimary,
     fontSize: 17,
     fontWeight: '900',
     marginTop: 4,
   },
   emptySub: {
-    color: COLORS.textSecondary,
     fontSize: 13,
     textAlign: 'center',
     lineHeight: 19,
   },
   guardCard: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     borderWidth: 1,
-    borderColor: COLORS.border,
     padding: SPACING.lg,
     gap: 12,
     ...SHADOWS.card,
@@ -285,12 +318,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   guardSymbol: {
-    color: COLORS.textPrimary,
     fontSize: 20,
     fontWeight: '900',
   },
   guardName: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '600',
   },
@@ -304,18 +335,16 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   metricsBand: {
-    backgroundColor: COLORS.bg,
     borderRadius: RADIUS.md,
     padding: 12,
     gap: 3,
   },
   metricLine: {
-    color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   metricSub: {
-    color: COLORS.textSecondary,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -326,7 +355,6 @@ const styles = StyleSheet.create({
   openBtn: {
     flex: 1,
     minHeight: 46,
-    backgroundColor: COLORS.tangerine,
     borderRadius: RADIUS.pill,
     paddingVertical: 12,
     alignItems: 'center',
@@ -340,14 +368,12 @@ const styles = StyleSheet.create({
   simBtn: {
     flex: 1,
     minHeight: 46,
-    backgroundColor: COLORS.surfaceSoft,
     borderRadius: RADIUS.pill,
     paddingVertical: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   simBtnText: {
-    color: COLORS.textPrimary,
     fontSize: 12,
     fontWeight: '800',
   },
@@ -355,12 +381,10 @@ const styles = StyleSheet.create({
     minHeight: 46,
     paddingHorizontal: 16,
     borderRadius: RADIUS.pill,
-    backgroundColor: COLORS.dangerBg,
     justifyContent: 'center',
     alignItems: 'center',
   },
   delBtnText: {
-    color: COLORS.danger,
     fontSize: 12,
     fontWeight: '800',
   },

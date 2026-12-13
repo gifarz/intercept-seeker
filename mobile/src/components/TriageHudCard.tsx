@@ -11,7 +11,8 @@ import {
 import { fetchSwapTransaction } from '../api/client';
 import { WSOL_MINT } from '../config';
 import { shortenAddress, signAndSendSwapTransaction } from '../services/wallet';
-import { COLORS, RADIUS, SHADOWS, SPACING } from '../theme';
+import { RADIUS, SHADOWS, SPACING } from '../theme';
+import { useTheme } from '../theme/ThemeContext';
 import type { TriageReport, WalletSession } from '../types';
 import { CoinGeckoAttribution } from './CoinGeckoAttribution';
 import { FadeSlideIn, ScoreRing, SpringPressable } from './Motion';
@@ -59,6 +60,7 @@ export function TriageHudCard({
   onInspectWallet,
   onArmGuard,
 }: Props) {
+  const { colors, isDark } = useTheme();
   const [selectedSol, setSelectedSol] = useState<number>(0.01);
   const [swapping, setSwapping] = useState(false);
   const [arming, setArming] = useState(false);
@@ -68,24 +70,24 @@ export function TriageHudCard({
   const verdictMeta =
     report.verdict === 'SAFE'
       ? {
-          color: COLORS.safe,
-          bg: COLORS.safeBg,
-          track: '#CBEFD9',
+          color: colors.safe,
+          bg: colors.safeBg,
+          track: isDark ? '#1B3F2F' : '#CBEFD9',
           headline: 'Steady & Liquid',
           label: 'SAFE',
         }
       : report.verdict === 'CAUTION'
         ? {
-            color: COLORS.caution,
-            bg: COLORS.cautionBg,
-            track: '#FCE0A6',
+            color: colors.caution,
+            bg: colors.cautionBg,
+            track: isDark ? '#443316' : '#FCE0A6',
             headline: 'Pause & Check Signals',
             label: 'CAUTION',
           }
         : {
-            color: COLORS.danger,
-            bg: COLORS.dangerBg,
-            track: '#F9C6C7',
+            color: colors.danger,
+            bg: colors.dangerBg,
+            track: isDark ? '#4B1F21' : '#F9C6C7',
             headline: 'High Risk Detected',
             label: 'DANGER',
           };
@@ -149,10 +151,15 @@ export function TriageHudCard({
     <View style={styles.stack}>
       {/* HERO VERDICT CARD */}
       <FadeSlideIn delay={0}>
-        <View style={styles.heroCard}>
+        <View
+          style={[
+            styles.heroCard,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
           <View style={styles.topPills}>
-            <View style={styles.sourcePill}>
-              <Text style={styles.sourceText}>
+            <View style={[styles.sourcePill, { backgroundColor: colors.surfaceSoft }]}>
+              <Text style={[styles.sourceText, { color: colors.textSecondary }]}>
                 From {report.parsedFrom.sourceApp}
               </Text>
             </View>
@@ -168,22 +175,30 @@ export function TriageHudCard({
               <View style={styles.tokenTitleRow}>
                 <TokenAvatar uri={report.imageUrl} symbol={report.symbol} size={46} />
                 <View style={{ flex: 1 }}>
-                  <Text style={styles.symbol} numberOfLines={1}>
+                  <Text
+                    style={[styles.symbol, { color: colors.textPrimary }]}
+                    numberOfLines={1}
+                  >
                     ${report.symbol}
                   </Text>
-                  <Text style={styles.name} numberOfLines={1}>
+                  <Text
+                    style={[styles.name, { color: colors.textSecondary }]}
+                    numberOfLines={1}
+                  >
                     {report.name} · {report.primaryPool.dexName}
                   </Text>
                 </View>
               </View>
-              <Text style={styles.price}>{fmtPrice(report.priceUsd)}</Text>
+              <Text style={[styles.price, { color: colors.textPrimary }]}>
+                {fmtPrice(report.priceUsd)}
+              </Text>
               <View style={styles.deltaRow}>
                 <View
                   style={[
                     styles.deltaPill,
                     {
                       backgroundColor:
-                        report.priceChange1hPct >= 0 ? COLORS.safeBg : COLORS.dangerBg,
+                        report.priceChange1hPct >= 0 ? colors.safeBg : colors.dangerBg,
                     },
                   ]}
                 >
@@ -192,22 +207,21 @@ export function TriageHudCard({
                       styles.deltaText,
                       {
                         color:
-                          report.priceChange1hPct >= 0 ? COLORS.safe : COLORS.danger,
+                          report.priceChange1hPct >= 0 ? colors.safe : colors.danger,
                       },
                     ]}
                   >
                     1h {fmtPct(report.priceChange1hPct)}
                   </Text>
                 </View>
-                <View style={[styles.deltaPill, { backgroundColor: COLORS.surfaceSoft }]}>
-                  <Text style={[styles.deltaText, { color: COLORS.textSecondary }]}>
+                <View style={[styles.deltaPill, { backgroundColor: colors.surfaceSoft }]}>
+                  <Text style={[styles.deltaText, { color: colors.textSecondary }]}>
                     24h {fmtPct(report.priceChange24hPct)}
                   </Text>
                 </View>
               </View>
             </View>
 
-            {/* Animated Risk Score Ring */}
             <View style={styles.ringWrap}>
               <ScoreRing
                 score={report.riskScore}
@@ -219,18 +233,21 @@ export function TriageHudCard({
                 <Text style={[styles.ringScore, { color: verdictMeta.color }]}>
                   {report.riskScore}
                 </Text>
-                <Text style={styles.ringCaption}>score</Text>
+                <Text style={[styles.ringCaption, { color: colors.textMuted }]}>score</Text>
               </View>
             </View>
           </View>
 
-          {/* CLONE SHIELD CALLOUT */}
           {report.cloneShield.isPotentialClone && report.cloneShield.canonicalPool ? (
-            <View style={styles.cloneCard}>
-              <Text style={styles.cloneTitle}>Clone Shield Alert</Text>
-              <Text style={styles.cloneBody}>{report.cloneShield.reason}</Text>
+            <View style={[styles.cloneCard, { backgroundColor: colors.dangerBg }]}>
+              <Text style={[styles.cloneTitle, { color: colors.danger }]}>
+                Clone Shield Alert
+              </Text>
+              <Text style={[styles.cloneBody, { color: colors.textPrimary }]}>
+                {report.cloneShield.reason}
+              </Text>
               <SpringPressable
-                style={styles.cloneBtn}
+                style={[styles.cloneBtn, { backgroundColor: colors.danger }]}
                 onPress={() => onSwitchToken(report.cloneShield.canonicalPool!.baseTokenAddress)}
               >
                 <Text style={styles.cloneBtnText}>
@@ -240,11 +257,12 @@ export function TriageHudCard({
             </View>
           ) : null}
 
-          {/* 5m Sparkline */}
           <View style={styles.chartSection}>
             <View style={styles.chartHeader}>
-              <Text style={styles.sectionKicker}>5-Minute Pulse</Text>
-              <Text style={styles.chartMeta}>
+              <Text style={[styles.sectionKicker, { color: colors.textPrimary }]}>
+                5-Minute Pulse
+              </Text>
+              <Text style={[styles.chartMeta, { color: colors.textMuted }]}>
                 Vol 1h {fmtUsd(report.volume1hUsd)} · 24h {fmtUsd(report.volume24hUsd)}
               </Text>
             </View>
@@ -256,57 +274,82 @@ export function TriageHudCard({
       {/* SOFT METRIC TILES */}
       <FadeSlideIn delay={80}>
         <View style={styles.metricsGrid}>
-          <View style={[styles.metricCard, { backgroundColor: COLORS.geckoSoft }]}>
-            <Text style={styles.metricLabel}>Pool Liquidity</Text>
-            <Text style={styles.metricValue}>{fmtUsd(report.liquidityUsd)}</Text>
-            <Text style={styles.metricSub}>
+          <View style={[styles.metricCard, { backgroundColor: colors.geckoSoft }]}>
+            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+              Pool Liquidity
+            </Text>
+            <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
+              {fmtUsd(report.liquidityUsd)}
+            </Text>
+            <Text style={[styles.metricSub, { color: colors.textSecondary }]}>
               {report.liquidityToFdvPct !== null
                 ? `${report.liquidityToFdvPct}% of FDV`
                 : 'Active DEX reserve'}
             </Text>
           </View>
 
-          <View style={[styles.metricCard, { backgroundColor: COLORS.skySoft }]}>
-            <Text style={styles.metricLabel}>Valuation (FDV)</Text>
-            <Text style={styles.metricValue}>{fmtUsd(report.fdvUsd ?? report.marketCapUsd)}</Text>
-            <Text style={styles.metricSub}>
+          <View style={[styles.metricCard, { backgroundColor: colors.skySoft }]}>
+            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+              Valuation (FDV)
+            </Text>
+            <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
+              {fmtUsd(report.fdvUsd ?? report.marketCapUsd)}
+            </Text>
+            <Text style={[styles.metricSub, { color: colors.textSecondary }]}>
               {report.primaryPool.poolAgeHours !== null
                 ? `Age ${report.primaryPool.poolAgeHours < 24 ? `${report.primaryPool.poolAgeHours.toFixed(1)}h` : `${Math.round(report.primaryPool.poolAgeHours / 24)}d`}`
                 : 'Solana Onchain'}
             </Text>
           </View>
 
-          <View style={[styles.metricCard, { backgroundColor: COLORS.sunSoft }]}>
-            <Text style={styles.metricLabel}>Top-10 Holders</Text>
+          <View style={[styles.metricCard, { backgroundColor: colors.sunSoft }]}>
+            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+              Top-10 Holders
+            </Text>
             <Text
               style={[
                 styles.metricValue,
-                report.holders.top10Pct !== null && report.holders.top10Pct >= 45
-                  ? { color: COLORS.danger }
-                  : null,
+                {
+                  color:
+                    report.holders.top10Pct !== null && report.holders.top10Pct >= 45
+                      ? colors.danger
+                      : colors.textPrimary,
+                },
               ]}
             >
               {report.holders.top10Pct !== null ? `${report.holders.top10Pct.toFixed(1)}%` : '—'}
             </Text>
-            <Text style={styles.metricSub}>
+            <Text style={[styles.metricSub, { color: colors.textSecondary }]}>
               {report.holders.count !== null
                 ? `${report.holders.count.toLocaleString()} wallets`
                 : 'Supply share'}
             </Text>
           </View>
 
-          <View style={[styles.metricCard, { backgroundColor: COLORS.lavenderSoft }]}>
-            <Text style={styles.metricLabel}>1h Orderflow</Text>
-            <Text style={styles.metricValue}>{Math.round(report.buyPressure1hPct)}% Buys</Text>
-            <View style={styles.flowBarTrack}>
+          <View style={[styles.metricCard, { backgroundColor: colors.lavenderSoft }]}>
+            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+              1h Orderflow
+            </Text>
+            <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
+              {Math.round(report.buyPressure1hPct)}% Buys
+            </Text>
+            <View
+              style={[
+                styles.flowBarTrack,
+                { backgroundColor: isDark ? 'rgba(155, 135, 255, 0.22)' : 'rgba(123, 97, 255, 0.18)' },
+              ]}
+            >
               <View
                 style={[
                   styles.flowBarFill,
-                  { width: `${Math.max(8, Math.min(92, report.buyPressure1hPct))}%` },
+                  {
+                    backgroundColor: colors.lavender,
+                    width: `${Math.max(8, Math.min(92, report.buyPressure1hPct))}%`,
+                  },
                 ]}
               />
             </View>
-            <Text style={styles.metricSub}>
+            <Text style={[styles.metricSub, { color: colors.textSecondary }]}>
               {report.buys1h} buys · {report.sells1h} sells
             </Text>
           </View>
@@ -315,20 +358,31 @@ export function TriageHudCard({
 
       {/* EXIT DEPTH + SIGNALS CARD */}
       <FadeSlideIn delay={150}>
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>Exit Depth Simulator</Text>
-          <Text style={styles.cardSub}>Estimated price impact if you sell right now</Text>
+        <View
+          style={[
+            styles.card,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+            Exit Depth Simulator
+          </Text>
+          <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
+            Estimated price impact if you sell right now
+          </Text>
           <View style={styles.slipRow}>
             {report.slippageTiers.map((tier) => {
               const palette =
                 tier.severity === 'high'
-                  ? { color: COLORS.danger, bg: COLORS.dangerBg }
+                  ? { color: colors.danger, bg: colors.dangerBg }
                   : tier.severity === 'medium'
-                    ? { color: COLORS.caution, bg: COLORS.cautionBg }
-                    : { color: COLORS.safe, bg: COLORS.safeBg };
+                    ? { color: colors.caution, bg: colors.cautionBg }
+                    : { color: colors.safe, bg: colors.safeBg };
               return (
                 <View key={tier.tradeUsd} style={[styles.slipTile, { backgroundColor: palette.bg }]}>
-                  <Text style={styles.slipSize}>${tier.tradeUsd}</Text>
+                  <Text style={[styles.slipSize, { color: colors.textSecondary }]}>
+                    ${tier.tradeUsd}
+                  </Text>
                   <Text style={[styles.slipImpact, { color: palette.color }]}>
                     {tier.priceImpactPct}%
                   </Text>
@@ -337,23 +391,30 @@ export function TriageHudCard({
             })}
           </View>
 
-          <View style={styles.divider} />
+          <View style={[styles.divider, { backgroundColor: colors.border }]} />
 
-          <Text style={styles.cardTitle}>What We Found</Text>
+          <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>What We Found</Text>
           <View style={styles.signalsList}>
             {report.signals.map((sig) => {
               const dot =
                 sig.level === 'danger'
-                  ? COLORS.danger
+                  ? colors.danger
                   : sig.level === 'warning'
-                    ? COLORS.caution
-                    : COLORS.safe;
+                    ? colors.caution
+                    : colors.safe;
               return (
-                <View key={sig.id} style={styles.signalRow}>
+                <View
+                  key={sig.id}
+                  style={[styles.signalRow, { backgroundColor: colors.bg }]}
+                >
                   <View style={[styles.signalDot, { backgroundColor: dot }]} />
                   <View style={{ flex: 1 }}>
-                    <Text style={styles.signalLabel}>{sig.label}</Text>
-                    <Text style={styles.signalDetail}>{sig.detail}</Text>
+                    <Text style={[styles.signalLabel, { color: colors.textPrimary }]}>
+                      {sig.label}
+                    </Text>
+                    <Text style={[styles.signalDetail, { color: colors.textSecondary }]}>
+                      {sig.detail}
+                    </Text>
                   </View>
                 </View>
               );
@@ -365,9 +426,16 @@ export function TriageHudCard({
       {/* RECENT WHALE TRADERS (SMART MONEY BRIDGE) */}
       {report.recentWhales && report.recentWhales.length > 0 ? (
         <FadeSlideIn delay={190}>
-          <View style={styles.card}>
-            <Text style={styles.cardTitle}>Recent Pool Whales</Text>
-            <Text style={styles.cardSub}>
+          <View
+            style={[
+              styles.card,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+              Recent Pool Whales
+            </Text>
+            <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
               Tap any active trader to inspect their CoinGecko Solana Wallet PnL
             </Text>
             <View style={styles.signalsList}>
@@ -376,33 +444,35 @@ export function TriageHudCard({
                 return (
                   <SpringPressable
                     key={`${w.walletAddress}_${w.txHash}`}
-                    style={styles.whaleRow}
+                    style={[styles.whaleRow, { backgroundColor: colors.bg }]}
                     onPress={() => onInspectWallet(w.walletAddress)}
                   >
                     <View
                       style={[
                         styles.whaleBadge,
-                        { backgroundColor: isBuy ? COLORS.safeBg : COLORS.dangerBg },
+                        { backgroundColor: isBuy ? colors.safeBg : colors.dangerBg },
                       ]}
                     >
                       <Text
                         style={[
                           styles.whaleBadgeText,
-                          { color: isBuy ? COLORS.safe : COLORS.danger },
+                          { color: isBuy ? colors.safe : colors.danger },
                         ]}
                       >
                         {isBuy ? 'BUY' : 'SELL'}
                       </Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text style={styles.signalLabel}>
+                      <Text style={[styles.signalLabel, { color: colors.textPrimary }]}>
                         {shortenAddress(w.walletAddress, 5)}
                       </Text>
-                      <Text style={styles.signalDetail}>
+                      <Text style={[styles.signalDetail, { color: colors.textSecondary }]}>
                         {fmtUsd(w.volumeUsd)} swap on {report.primaryPool.dexName}
                       </Text>
                     </View>
-                    <Text style={styles.whaleLink}>PnL →</Text>
+                    <Text style={[styles.whaleLink, { color: colors.lavender }]}>
+                      PnL →
+                    </Text>
                   </SpringPressable>
                 );
               })}
@@ -413,11 +483,23 @@ export function TriageHudCard({
 
       {/* 1-TAP MWA ACTION CARD */}
       <FadeSlideIn delay={220}>
-        <View style={[styles.card, styles.actionCard]}>
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surfaceTint,
+              borderColor: isDark ? '#422C1D' : '#F7DFC6',
+            },
+          ]}
+        >
           <View style={styles.swapTop}>
             <View>
-              <Text style={styles.cardTitle}>Quick Action</Text>
-              <Text style={styles.cardSub}>Sign safely via Solana Mobile Wallet</Text>
+              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+                Quick Action
+              </Text>
+              <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
+                Sign safely via Solana Mobile Wallet
+              </Text>
             </View>
             <View style={styles.amountGroup}>
               {SWAP_AMOUNTS_SOL.map((amt) => {
@@ -426,9 +508,20 @@ export function TriageHudCard({
                   <SpringPressable
                     key={amt}
                     onPress={() => setSelectedSol(amt)}
-                    style={[styles.amtPill, active && styles.amtPillActive]}
+                    style={[
+                      styles.amtPill,
+                      {
+                        backgroundColor: active ? colors.textPrimary : colors.surface,
+                        borderColor: active ? colors.textPrimary : colors.border,
+                      },
+                    ]}
                   >
-                    <Text style={[styles.amtText, active && styles.amtTextActive]}>
+                    <Text
+                      style={[
+                        styles.amtText,
+                        { color: active ? colors.textInverse : colors.textSecondary },
+                      ]}
+                    >
                       {amt}
                     </Text>
                   </SpringPressable>
@@ -441,7 +534,11 @@ export function TriageHudCard({
             <SpringPressable
               onPress={handleQuickSwap}
               disabled={swapping}
-              style={[styles.primaryCta, swapping && { opacity: 0.65 }]}
+              style={[
+                styles.primaryCta,
+                { backgroundColor: colors.tangerine },
+                swapping && { opacity: 0.65 },
+              ]}
             >
               {swapping ? (
                 <ActivityIndicator color="#FFFFFF" size="small" />
@@ -455,9 +552,20 @@ export function TriageHudCard({
             <SpringPressable
               onPress={handleArmGuard}
               disabled={arming}
-              style={[styles.guardCta, guardArmed && styles.guardCtaArmed]}
+              style={[
+                styles.guardCta,
+                {
+                  backgroundColor: guardArmed ? colors.safeBg : colors.surface,
+                  borderColor: guardArmed ? colors.safe : colors.borderStrong,
+                },
+              ]}
             >
-              <Text style={[styles.guardCtaText, guardArmed && { color: COLORS.safe }]}>
+              <Text
+                style={[
+                  styles.guardCtaText,
+                  { color: guardArmed ? colors.safe : colors.textPrimary },
+                ]}
+              >
                 {guardArmed ? 'Guarded ✓' : 'Arm Guard'}
               </Text>
             </SpringPressable>
@@ -466,9 +574,9 @@ export function TriageHudCard({
           {lastTxSig ? (
             <SpringPressable
               onPress={() => Linking.openURL(`https://solscan.io/tx/${lastTxSig}`)}
-              style={styles.txReceipt}
+              style={[styles.txReceipt, { backgroundColor: colors.safeBg }]}
             >
-              <Text style={styles.txReceiptText}>
+              <Text style={[styles.txReceiptText, { color: colors.safe }]}>
                 Confirmed on Solana · View receipt ({shortenAddress(lastTxSig, 5)}) →
               </Text>
             </SpringPressable>
@@ -486,11 +594,9 @@ const styles = StyleSheet.create({
     gap: 14,
   },
   heroCard: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: SPACING.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
     gap: 16,
     ...SHADOWS.card,
   },
@@ -502,13 +608,11 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
   },
   sourcePill: {
-    backgroundColor: COLORS.surfaceSoft,
     paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: RADIUS.pill,
   },
   sourceText: {
-    color: COLORS.textSecondary,
     fontSize: 11,
     fontWeight: '700',
   },
@@ -532,19 +636,16 @@ const styles = StyleSheet.create({
     gap: 11,
   },
   symbol: {
-    color: COLORS.textPrimary,
     fontSize: 24,
     fontWeight: '900',
     letterSpacing: -0.6,
   },
   name: {
-    color: COLORS.textSecondary,
     fontSize: 13,
     fontWeight: '600',
     marginTop: 2,
   },
   price: {
-    color: COLORS.textPrimary,
     fontSize: 22,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
@@ -564,6 +665,7 @@ const styles = StyleSheet.create({
   deltaText: {
     fontSize: 11,
     fontWeight: '800',
+    fontVariant: ['tabular-nums'],
   },
   ringWrap: {
     width: 74,
@@ -579,30 +681,26 @@ const styles = StyleSheet.create({
     fontSize: 20,
     fontWeight: '900',
     lineHeight: 22,
+    fontVariant: ['tabular-nums'],
   },
   ringCaption: {
     fontSize: 10,
     fontWeight: '700',
-    color: COLORS.textMuted,
   },
   cloneCard: {
-    backgroundColor: COLORS.dangerBg,
     borderRadius: RADIUS.lg,
     padding: SPACING.md,
     gap: 8,
   },
   cloneTitle: {
-    color: COLORS.danger,
     fontSize: 14,
     fontWeight: '900',
   },
   cloneBody: {
-    color: COLORS.textPrimary,
     fontSize: 13,
     lineHeight: 19,
   },
   cloneBtn: {
-    backgroundColor: COLORS.danger,
     borderRadius: RADIUS.pill,
     paddingVertical: 11,
     paddingHorizontal: 16,
@@ -623,12 +721,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   sectionKicker: {
-    color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '800',
   },
   chartMeta: {
-    color: COLORS.textMuted,
     fontSize: 11,
     fontWeight: '600',
   },
@@ -644,12 +740,10 @@ const styles = StyleSheet.create({
     gap: 4,
   },
   metricLabel: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '700',
   },
   metricValue: {
-    color: COLORS.textPrimary,
     fontSize: 19,
     fontWeight: '900',
     fontVariant: ['tabular-nums'],
@@ -657,39 +751,32 @@ const styles = StyleSheet.create({
     marginTop: 2,
   },
   metricSub: {
-    color: COLORS.textSecondary,
     fontSize: 11,
     fontWeight: '600',
   },
   flowBarTrack: {
     height: 6,
     borderRadius: 3,
-    backgroundColor: 'rgba(123, 97, 255, 0.18)',
     overflow: 'hidden',
     marginVertical: 4,
   },
   flowBarFill: {
     height: '100%',
     borderRadius: 3,
-    backgroundColor: COLORS.lavender,
   },
   card: {
-    backgroundColor: COLORS.surface,
     borderRadius: RADIUS.xl,
     padding: SPACING.lg,
     borderWidth: 1,
-    borderColor: COLORS.border,
     gap: 10,
     ...SHADOWS.card,
   },
   cardTitle: {
-    color: COLORS.textPrimary,
     fontSize: 16,
     fontWeight: '900',
     letterSpacing: -0.2,
   },
   cardSub: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     marginTop: -4,
   },
@@ -706,7 +793,6 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   slipSize: {
-    color: COLORS.textSecondary,
     fontSize: 11,
     fontWeight: '700',
   },
@@ -717,7 +803,6 @@ const styles = StyleSheet.create({
   },
   divider: {
     height: 1,
-    backgroundColor: COLORS.border,
     marginVertical: 6,
   },
   signalsList: {
@@ -727,7 +812,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
     gap: 11,
-    backgroundColor: COLORS.bg,
     padding: 12,
     borderRadius: RADIUS.md,
   },
@@ -738,12 +822,10 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   signalLabel: {
-    color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '800',
   },
   signalDetail: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     marginTop: 2,
     lineHeight: 17,
@@ -752,7 +834,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: COLORS.bg,
     padding: 12,
     borderRadius: RADIUS.md,
     minHeight: 52,
@@ -767,13 +848,8 @@ const styles = StyleSheet.create({
     fontWeight: '900',
   },
   whaleLink: {
-    color: COLORS.lavender,
     fontSize: 12,
     fontWeight: '900',
-  },
-  actionCard: {
-    backgroundColor: COLORS.surfaceTint,
-    borderColor: '#F7DFC6',
   },
   swapTop: {
     flexDirection: 'row',
@@ -788,26 +864,17 @@ const styles = StyleSheet.create({
   amtPill: {
     minHeight: 44,
     minWidth: 48,
-    backgroundColor: '#FFFFFF',
     borderRadius: RADIUS.pill,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderWidth: 1,
-    borderColor: COLORS.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  amtPillActive: {
-    backgroundColor: COLORS.textPrimary,
-    borderColor: COLORS.textPrimary,
-  },
   amtText: {
-    color: COLORS.textSecondary,
     fontSize: 12,
     fontWeight: '800',
-  },
-  amtTextActive: {
-    color: '#FFFFFF',
+    fontVariant: ['tabular-nums'],
   },
   ctaRow: {
     flexDirection: 'row',
@@ -817,7 +884,6 @@ const styles = StyleSheet.create({
   primaryCta: {
     flex: 1.55,
     minHeight: 50,
-    backgroundColor: COLORS.tangerine,
     borderRadius: RADIUS.pill,
     paddingVertical: 14,
     paddingHorizontal: 16,
@@ -833,33 +899,24 @@ const styles = StyleSheet.create({
   guardCta: {
     flex: 1,
     minHeight: 50,
-    backgroundColor: '#FFFFFF',
     borderRadius: RADIUS.pill,
     borderWidth: 1,
-    borderColor: COLORS.borderStrong,
     paddingVertical: 14,
     paddingHorizontal: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  guardCtaArmed: {
-    backgroundColor: COLORS.safeBg,
-    borderColor: '#BEEAD5',
-  },
   guardCtaText: {
-    color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '800',
   },
   txReceipt: {
-    backgroundColor: COLORS.safeBg,
     borderRadius: RADIUS.pill,
     paddingVertical: 9,
     paddingHorizontal: 14,
     alignItems: 'center',
   },
   txReceiptText: {
-    color: COLORS.safe,
     fontSize: 12,
     fontWeight: '800',
   },

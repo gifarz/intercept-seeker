@@ -486,10 +486,52 @@ export async function fetchSmartWalletPresets(): Promise<SmartWalletPreset[]> {
   }
   return [
     {
+      address: 'GJvewfRjqTUPtx6WsBSUnaFbdgXwgXnWfpDyLm65T4YA',
+      label: 'Sniper Alpha Whale',
+      tag: '+$38.2M PnL',
+      hint: '109 tokens · High-conviction sniper',
+      category: 'alpha',
+    },
+    {
+      address: 'gasBidSWW5zmwXs3gn8TG2ijzKkrwpyM7ucwjgDQst6',
+      label: 'Pro DEX Whale',
+      tag: '+$25.1M PnL',
+      hint: '1,667 tokens · High-volume Solana DEX',
+      category: 'alpha',
+    },
+    {
+      address: 'ANTHq3ePnxNMLVibWCAtt6X6ZjhNZQm6nctkqgk37DGB',
+      label: 'Solana Alpha Trader',
+      tag: '+$7.0M PnL',
+      hint: '3,184 tokens · Multi-cycle DEX winner',
+      category: 'alpha',
+    },
+    {
+      address: 'BULLSyMj9r1nMMeGi4Zk4bV6Cnx3JS8hrBZFiSDypPFk',
+      label: 'Memecoin Alpha',
+      tag: '+$6.6M PnL',
+      hint: '6,514 tokens · Active long-tail trader',
+      category: 'alpha',
+    },
+    {
+      address: '6nRjkx3h1Tw1vxn93eTtgf9pL8P17Mu2sEiynNVHTC8n',
+      label: 'Mid-Cap Specialist',
+      tag: '+$839K PnL',
+      hint: 'Consistent Solana pool trader',
+      category: 'alpha',
+    },
+    {
+      address: '3yZVBT1EJdoFJUShFmb1B6cJS1K7x5NpZjjEKGwa6NjL',
+      label: 'Long-Tail Hunter',
+      tag: '+$574K PnL',
+      hint: '1,493 tokens · Early DEX entries',
+      category: 'alpha',
+    },
+    {
       address: 'Fee1LFgCGwEXdPzEtKQ8ji7Qpxk7hf7qTGcjD2Z21FvS',
-      label: 'Alpha DEX Whale',
+      label: 'High-Freq Alpha',
       tag: '+$283K PnL',
-      hint: 'High-frequency Solana DEX trader',
+      hint: 'Active Meteora & Raydium trader',
       category: 'alpha',
     },
     {

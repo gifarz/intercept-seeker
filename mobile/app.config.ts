@@ -3,10 +3,10 @@ import type { ExpoConfig } from 'expo/config';
 const config: ExpoConfig = {
   name: 'Intercept',
   slug: 'intercept-seeker',
-  version: '1.2.0',
+  version: '1.3.0',
   orientation: 'portrait',
   scheme: 'intercept',
-  userInterfaceStyle: 'light',
+  userInterfaceStyle: 'automatic',
   // Keep New Architecture disabled for rock-solid Android compatibility with
   // @solana-mobile/mobile-wallet-adapter-protocol-web3js on CI APK builds.
   newArchEnabled: false,
@@ -18,7 +18,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'com.intercept.seeker',
-    versionCode: 3,
+    versionCode: 4,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#FAF6F0',

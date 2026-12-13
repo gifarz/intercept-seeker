@@ -337,7 +337,7 @@ export class CoinGeckoOnchainClient {
     if (this.cfg.apiMode === 'coingecko-analyst') {
       const paramsByRecipe: Record<RadarRecipeId, string> = {
         fresh_organic:
-          'networks=solana&reserve_in_usd_min=20000&h24_volume_usd_min=50000&pool_created_hour_max=24&sort=h24_volume_usd_desc&checks=no_honeypot',
+          'networks=solana&reserve_in_usd_min=5000&h24_volume_usd_min=10000&pool_created_hour_max=48&sort=h24_volume_usd_desc',
         high_liq_movers:
           'networks=solana&reserve_in_usd_min=100000&h24_volume_usd_min=250000&sort=h1_tx_count_desc',
         dip_reversals:
@@ -352,9 +352,12 @@ export class CoinGeckoOnchainClient {
         for (const inc of payload.included ?? []) {
           if (inc.id) imageMap.set(inc.id, inc.attributes?.image_url ?? null);
         }
-        return (payload.data ?? []).map((p) => normalizePoolResource(p, imageMap)).slice(0, 15);
+        const results = (payload.data ?? []).map((p) => normalizePoolResource(p, imageMap)).slice(0, 15);
+        if (results.length > 0) {
+          return results;
+        }
       } catch {
-        // Fall through to trending/new pools if megafilter temporarily errors
+        // Fall through to trending/new pools if megafilter temporarily errors or returns empty
       }
     }
 
@@ -438,28 +441,85 @@ export class CoinGeckoOnchainClient {
       const topPools = (payload.data ?? [])
         .map((p) => normalizePoolResource(p))
         .filter((p) => p.poolAddress && p.liquidityUsd >= 25_000)
-        .slice(0, 2);
+        .slice(0, 3);
 
       const perPoolWhales = await Promise.all(
         topPools.map(async (pool) => {
           const whales = await this.getPoolRecentWhales(pool.poolAddress);
           return whales.map((w) => ({
             address: w.walletAddress,
-            label: `${pool.baseSymbol} Whale`,
-            tag: `$${w.volumeUsd >= 1000 ? `${(w.volumeUsd / 1000).toFixed(1)}K` : Math.round(w.volumeUsd)} ${w.kind}`,
-            hint: `Active on ${pool.pairName} (${pool.dexName})`,
-            category: 'live' as const,
+            pool,
+            trade: w,
           }));
         })
       );
 
-      const deduped = new Map<string, SmartWalletPreset>();
+      const uniqueCandidates = new Map<
+        string,
+        { address: string; pool: PoolSummary; trade: PoolWhaleTrade }
+      >();
       for (const item of perPoolWhales.flat()) {
-        if (!deduped.has(item.address)) {
-          deduped.set(item.address, item);
+        if (!uniqueCandidates.has(item.address)) {
+          uniqueCandidates.set(item.address, item);
         }
       }
-      return Array.from(deduped.values()).slice(0, 4);
+
+      const candidates = Array.from(uniqueCandidates.values()).slice(0, 8);
+
+      // Verify candidate wallets against CoinGecko Solana Wallet PnL API so
+      // recommended live wallets are genuine profitable Smart Money traders
+      if (this.cfg.apiMode === 'coingecko-analyst') {
+        const verified = await Promise.all(
+          candidates.map(async (c) => {
+            try {
+              const pnlRes = await this.fetchJson<{
+                data?: {
+                  attributes?: {
+                    total_realized_pnl_usd?: string | number;
+                  };
+                };
+              }>(`/wallets/${encodeURIComponent(c.address)}/pnl?networks=solana`, 60);
+
+              const realizedPnl = toNum(pnlRes.data?.attributes?.total_realized_pnl_usd);
+              if (realizedPnl < 1_000) return null;
+
+              const pnlTag =
+                realizedPnl >= 1_000_000
+                  ? `+$${(realizedPnl / 1_000_000).toFixed(1)}M PnL`
+                  : `+$${(realizedPnl / 1_000).toFixed(1)}K PnL`;
+
+              return {
+                address: c.address,
+                label: `${c.pool.baseSymbol} Smart Whale`,
+                tag: pnlTag,
+                hint: `Verified Smart Money · Active on ${c.pool.pairName}`,
+                category: 'live' as const,
+                realizedPnl,
+              };
+            } catch {
+              return null;
+            }
+          })
+        );
+
+        const profitable = verified
+          .filter((v): v is NonNullable<typeof v> => v !== null)
+          .sort((a, b) => b.realizedPnl - a.realizedPnl)
+          .slice(0, 4)
+          .map(({ realizedPnl: _pnl, ...preset }) => preset);
+
+        if (profitable.length > 0) {
+          return profitable;
+        }
+      }
+
+      return candidates.slice(0, 4).map((c) => ({
+        address: c.address,
+        label: `${c.pool.baseSymbol} Whale`,
+        tag: `$${c.trade.volumeUsd >= 1000 ? `${(c.trade.volumeUsd / 1000).toFixed(1)}K` : Math.round(c.trade.volumeUsd)} ${c.trade.kind}`,
+        hint: `Active on ${c.pool.pairName} (${c.pool.dexName})`,
+        category: 'live' as const,
+      }));
     } catch {
       return [];
     }
