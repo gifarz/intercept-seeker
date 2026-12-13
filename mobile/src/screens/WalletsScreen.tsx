@@ -17,6 +17,7 @@ import {
   ScoreRing,
   SpringPressable,
   SwipeBackContainer,
+  WalletDetailSkeleton,
 } from '../components/Motion';
 import { TokenAvatar } from '../components/TokenAvatar';
 import { shortenAddress } from '../services/wallet';
@@ -66,6 +67,10 @@ function fmtAgo(iso: string): string {
   return `${Math.floor(diffSec / 86400)}d ago`;
 }
 
+function fmtSymbol(sym: string): string {
+  return `$${sym.replace(/^\$+/, '')}`;
+}
+
 export function WalletsScreen({
   wallet,
   profile,
@@ -79,6 +84,7 @@ export function WalletsScreen({
   const { colors, isDark } = useTheme();
   const [addressInput, setAddressInput] = useState('');
   const [presets, setPresets] = useState<SmartWalletPreset[]>([]);
+  const [loadingPresets, setLoadingPresets] = useState(true);
   const [savedWallets, setSavedWallets] = useState<SmartWalletPreset[]>([]);
   const [filter, setFilter] = useState<DiscoveryFilter>('all');
 
@@ -105,7 +111,9 @@ export function WalletsScreen({
   };
 
   useEffect(() => {
-    fetchSmartWalletPresets().then(setPresets);
+    fetchSmartWalletPresets()
+      .then(setPresets)
+      .finally(() => setLoadingPresets(false));
     loadSavedWallets().then(setSavedWallets);
   }, []);
 
@@ -213,7 +221,7 @@ export function WalletsScreen({
         </FadeSlideIn>
 
         {/* Loading Skeleton */}
-        {loading ? <RadarSkeleton /> : null}
+        {loading ? <WalletDetailSkeleton /> : null}
 
         {/* Error */}
         {error && !loading ? (
@@ -320,7 +328,9 @@ export function WalletsScreen({
               })}
             </ScrollView>
 
-            {visibleList.length === 0 ? (
+            {loadingPresets && filter !== 'saved' ? (
+              <RadarSkeleton />
+            ) : visibleList.length === 0 ? (
               <View
                 style={[
                   styles.emptyCard,
@@ -620,7 +630,7 @@ export function WalletsScreen({
                           <TokenAvatar uri={h.imageUrl} symbol={h.symbol} size={42} />
                           <View style={{ flex: 1 }}>
                             <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
-                              ${h.symbol}
+                              {fmtSymbol(h.symbol)}
                             </Text>
                             <Text
                               style={[styles.rowSub, { color: colors.textSecondary }]}
@@ -684,7 +694,7 @@ export function WalletsScreen({
                           <TokenAvatar uri={t.imageUrl} symbol={t.symbol} size={42} />
                           <View style={{ flex: 1 }}>
                             <Text style={[styles.rowTitle, { color: colors.textPrimary }]}>
-                              ${t.symbol}
+                              {fmtSymbol(t.symbol)}
                             </Text>
                             <Text style={[styles.rowSub, { color: colors.textSecondary }]}>
                               {t.totalBuys} buys · {t.totalSells} sells

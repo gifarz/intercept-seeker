@@ -1,13 +1,14 @@
 import * as Haptics from 'expo-haptics';
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
 } from 'react-native';
-import { fetchTriageReport } from '../api/client';
+import { checkGuardsLive } from '../api/client';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
 import { BreathingOrb, FadeSlideIn, SpringPressable } from '../components/Motion';
 import { TokenAvatar } from '../components/TokenAvatar';
@@ -24,9 +25,30 @@ interface Props {
 }
 
 function fmtUsd(val: number): string {
+  if (val >= 1_000_000_000) return `$${(val / 1_000_000_000).toFixed(2)}B`;
   if (val >= 1_000_000) return `$${(val / 1_000_000).toFixed(2)}M`;
   if (val >= 1_000) return `$${(val / 1_000).toFixed(1)}K`;
   return `$${val.toFixed(0)}`;
+}
+
+function fmtPrice(val: number): string {
+  if (!Number.isFinite(val) || val === 0) return '$0.00';
+  if (val >= 1) return `$${val.toFixed(4)}`;
+  if (val >= 0.01) return `$${val.toFixed(5)}`;
+  if (val >= 0.0001) return `$${val.toFixed(6)}`;
+  const fixed = val.toFixed(8).replace(/0+$/, '');
+  return `$${fixed}`;
+}
+
+function fmtSymbol(sym: string): string {
+  return `$${sym.replace(/^\$+/, '')}`;
+}
+
+function fmtCheckedAt(iso: string | null): string {
+  if (!iso) return 'Not checked yet';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return 'Just now';
+  return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 export function GuardsScreen({
@@ -37,67 +59,89 @@ export function GuardsScreen({
 }: Props) {
   const { colors } = useTheme();
   const [checking, setChecking] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const hasAutoChecked = useRef(false);
+  const guardsRef = useRef(guards);
+  guardsRef.current = guards;
 
-  const handleCheckAll = async () => {
-    if (guards.length === 0) return;
-    setChecking(true);
-    try {
-      const updated = await Promise.all(
-        guards.map(async (g) => {
-          try {
-            const report = await fetchTriageReport(g.tokenAddress);
-            const lpDeltaPct =
-              g.initialLiquidityUsd > 0
-                ? ((report.liquidityUsd - g.initialLiquidityUsd) / g.initialLiquidityUsd) * 100
-                : 0;
-            const priceDeltaPct =
-              g.initialPriceUsd > 0
-                ? ((report.priceUsd - g.initialPriceUsd) / g.initialPriceUsd) * 100
-                : 0;
+  const handleCheckAll = useCallback(
+    async (isPullRefresh = false) => {
+      const current = guardsRef.current;
+      if (current.length === 0) return;
+
+      if (isPullRefresh) setRefreshing(true);
+      else setChecking(true);
+
+      try {
+        const { results, checkedAt } = await checkGuardsLive(current);
+        const byAddr = new Map(results.map((r) => [r.tokenAddress, r]));
+
+        const updated = await Promise.all(
+          current.map(async (g) => {
+            const live = byAddr.get(g.tokenAddress);
+            if (!live) return g;
 
             let status = g.status;
-            if (lpDeltaPct <= -g.lpDropAlertPct) {
+            if (live.triggerReason === 'LP_DROP' && g.status !== 'TRIGGERED_LP') {
               status = 'TRIGGERED_LP';
               await sendGuardAlertNotification({
-                symbol: g.symbol,
+                symbol: g.symbol.replace(/^\$+/, ''),
                 tokenAddress: g.tokenAddress,
                 reason: 'LP_DROP',
-                deltaPct: lpDeltaPct,
+                deltaPct: live.lpChangePct,
               });
-            } else if (priceDeltaPct >= g.takeProfitPct) {
+            } else if (live.triggerReason === 'TAKE_PROFIT' && g.status !== 'TRIGGERED_TP') {
               status = 'TRIGGERED_TP';
               await sendGuardAlertNotification({
-                symbol: g.symbol,
+                symbol: g.symbol.replace(/^\$+/, ''),
                 tokenAddress: g.tokenAddress,
                 reason: 'TAKE_PROFIT',
-                deltaPct: priceDeltaPct,
+                deltaPct: live.priceChangePct,
               });
             }
 
             return {
               ...g,
-              lastLiquidityUsd: report.liquidityUsd,
-              lastPriceUsd: report.priceUsd,
-              lastCheckedAt: new Date().toISOString(),
+              lastLiquidityUsd: live.currentLiquidityUsd,
+              lastPriceUsd: live.currentPriceUsd,
+              lastCheckedAt: checkedAt,
               status,
             };
-          } catch {
-            return g;
-          }
-        })
-      );
-      await onUpdateGuards(updated);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } finally {
-      setChecking(false);
+          })
+        );
+
+        await onUpdateGuards(updated);
+        if (isPullRefresh) {
+          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        }
+      } finally {
+        setChecking(false);
+        setRefreshing(false);
+      }
+    },
+    [onUpdateGuards]
+  );
+
+  // Auto-refresh live LP & price the moment the user opens the Guards tab
+  useEffect(() => {
+    if (!hasAutoChecked.current && guards.length > 0) {
+      hasAutoChecked.current = true;
+      handleCheckAll(false);
     }
-  };
+  }, [guards.length, handleCheckAll]);
 
   return (
     <ScrollView
       style={[styles.scroll, { backgroundColor: colors.bg }]}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => handleCheckAll(true)}
+          tintColor={colors.tangerine}
+        />
+      }
     >
       <FadeSlideIn delay={0}>
         <View
@@ -111,16 +155,16 @@ export function GuardsScreen({
               Liquidity Guards
             </Text>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              Sleep easy. We watch CoinGecko pool reserves and alert you if LP drops &gt;20% or hits +50%.
+              Live CoinGecko pool reserves &amp; price tracking. Alerts at -{guards[0]?.lpDropAlertPct ?? 20}% LP or +{guards[0]?.takeProfitPct ?? 50}% price.
             </Text>
           </View>
           <SpringPressable
             style={[
               styles.checkBtn,
               { backgroundColor: colors.textPrimary },
-              (checking || guards.length === 0) && { opacity: 0.45 },
+              (checking || guards.length === 0) && { opacity: 0.55 },
             ]}
-            onPress={handleCheckAll}
+            onPress={() => handleCheckAll(false)}
             disabled={checking || guards.length === 0}
           >
             {checking ? (
@@ -162,6 +206,11 @@ export function GuardsScreen({
             g.initialLiquidityUsd > 0
               ? ((g.lastLiquidityUsd - g.initialLiquidityUsd) / g.initialLiquidityUsd) * 100
               : 0;
+          const priceDelta =
+            g.initialPriceUsd > 0
+              ? ((g.lastPriceUsd - g.initialPriceUsd) / g.initialPriceUsd) * 100
+              : 0;
+
           const badge =
             g.status === 'TRIGGERED_LP'
               ? { color: colors.danger, bg: colors.dangerBg, label: 'LP ALERT' }
@@ -178,14 +227,17 @@ export function GuardsScreen({
                 ]}
               >
                 <View style={styles.guardTop}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1 }}>
                     <TokenAvatar uri={g.imageUrl} symbol={g.symbol} size={40} />
-                    <View>
+                    <View style={{ flex: 1 }}>
                       <Text style={[styles.guardSymbol, { color: colors.textPrimary }]}>
-                        ${g.symbol}
+                        {fmtSymbol(g.symbol)}
                       </Text>
-                      <Text style={[styles.guardName, { color: colors.textSecondary }]}>
-                        {g.name}
+                      <Text
+                        style={[styles.guardName, { color: colors.textSecondary }]}
+                        numberOfLines={1}
+                      >
+                        {g.name} · Updated {fmtCheckedAt(g.lastCheckedAt)}
                       </Text>
                     </View>
                   </View>
@@ -197,12 +249,42 @@ export function GuardsScreen({
                 </View>
 
                 <View style={[styles.metricsBand, { backgroundColor: colors.bg }]}>
-                  <Text style={[styles.metricLine, { color: colors.textPrimary }]}>
-                    LP {fmtUsd(g.initialLiquidityUsd)} → {fmtUsd(g.lastLiquidityUsd)} ({lpDelta >= 0 ? '+' : ''}
-                    {lpDelta.toFixed(1)}%)
-                  </Text>
-                  <Text style={[styles.metricSub, { color: colors.textSecondary }]}>
-                    Triggers at -{g.lpDropAlertPct}% LP drain or +{g.takeProfitPct}% gain
+                  <View style={styles.metricRow}>
+                    <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+                      Pool LP
+                    </Text>
+                    <Text style={[styles.metricLine, { color: colors.textPrimary }]}>
+                      {fmtUsd(g.initialLiquidityUsd)} → {fmtUsd(g.lastLiquidityUsd)}{' '}
+                      <Text
+                        style={{
+                          color: lpDelta >= 0 ? colors.safe : colors.danger,
+                        }}
+                      >
+                        ({lpDelta >= 0 ? '+' : ''}
+                        {lpDelta.toFixed(2)}%)
+                      </Text>
+                    </Text>
+                  </View>
+
+                  <View style={styles.metricRow}>
+                    <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+                      Price
+                    </Text>
+                    <Text style={[styles.metricLine, { color: colors.textPrimary }]}>
+                      {fmtPrice(g.initialPriceUsd)} → {fmtPrice(g.lastPriceUsd)}{' '}
+                      <Text
+                        style={{
+                          color: priceDelta >= 0 ? colors.safe : colors.danger,
+                        }}
+                      >
+                        ({priceDelta >= 0 ? '+' : ''}
+                        {priceDelta.toFixed(2)}%)
+                      </Text>
+                    </Text>
+                  </View>
+
+                  <Text style={[styles.metricSub, { color: colors.textMuted }]}>
+                    Alert triggers at -{g.lpDropAlertPct}% LP drain or +{g.takeProfitPct}% price gain
                   </Text>
                 </View>
 
@@ -217,7 +299,7 @@ export function GuardsScreen({
                     style={[styles.simBtn, { backgroundColor: colors.surfaceSoft }]}
                     onPress={() =>
                       sendGuardAlertNotification({
-                        symbol: g.symbol,
+                        symbol: g.symbol.replace(/^\$+/, ''),
                         tokenAddress: g.tokenAddress,
                         reason: 'LP_DROP',
                         deltaPct: -24.5,
@@ -243,7 +325,7 @@ export function GuardsScreen({
         })
       )}
 
-      <CoinGeckoAttribution />
+      <CoinGeckoAttribution apiMode="coingecko-analyst" />
     </ScrollView>
   );
 }
@@ -277,6 +359,7 @@ const styles = StyleSheet.create({
   },
   checkBtn: {
     minHeight: 44,
+    minWidth: 78,
     paddingHorizontal: 16,
     paddingVertical: 11,
     borderRadius: RADIUS.pill,
@@ -316,13 +399,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 8,
   },
   guardSymbol: {
     fontSize: 20,
     fontWeight: '900',
   },
   guardName: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '600',
   },
   statusPill: {
@@ -337,16 +421,27 @@ const styles = StyleSheet.create({
   metricsBand: {
     borderRadius: RADIUS.md,
     padding: 12,
-    gap: 3,
+    gap: 6,
+  },
+  metricRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  metricLabel: {
+    fontSize: 11,
+    fontWeight: '700',
   },
   metricLine: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   metricSub: {
     fontSize: 11,
     fontWeight: '600',
+    marginTop: 2,
   },
   btnRow: {
     flexDirection: 'row',

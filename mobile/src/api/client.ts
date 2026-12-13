@@ -3,6 +3,7 @@ import { parseSharedText } from '../services/parser';
 import type {
   CloneShieldReport,
   HolderMetrics,
+  LiquidityGuard,
   OhlcvCandle,
   PoolSummary,
   RadarRecipeId,
@@ -549,4 +550,100 @@ export async function fetchSmartWalletPresets(): Promise<SmartWalletPreset[]> {
       category: 'whale',
     },
   ];
+}
+
+export interface GuardLiveCheckResult {
+  tokenAddress: string;
+  currentLiquidityUsd: number;
+  currentPriceUsd: number;
+  lpChangePct: number;
+  priceChangePct: number;
+  triggered: boolean;
+  triggerReason: 'LP_DROP' | 'TAKE_PROFIT' | null;
+}
+
+export async function checkGuardsLive(
+  guards: LiquidityGuard[]
+): Promise<{ results: GuardLiveCheckResult[]; checkedAt: string }> {
+  if (guards.length === 0) {
+    return { results: [], checkedAt: new Date().toISOString() };
+  }
+
+  try {
+    const res = await fetch(`${ACTIVE_API_BASE}/api/guard/check`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        tokens: guards.slice(0, 10).map((g) => ({
+          tokenAddress: g.tokenAddress,
+          poolAddress: g.poolAddress,
+          initialLiquidityUsd: g.initialLiquidityUsd,
+          initialPriceUsd: g.initialPriceUsd,
+          lpDropAlertPct: g.lpDropAlertPct,
+          takeProfitPct: g.takeProfitPct,
+        })),
+      }),
+    });
+    const data = (await res.json()) as {
+      results?: GuardLiveCheckResult[];
+      checkedAt?: string;
+    };
+    if (res.ok && Array.isArray(data.results)) {
+      return {
+        results: data.results,
+        checkedAt: data.checkedAt ?? new Date().toISOString(),
+      };
+    }
+  } catch {
+    // Fall back to per-token triage checks below
+  }
+
+  const results = await Promise.all(
+    guards.slice(0, 10).map(async (g): Promise<GuardLiveCheckResult> => {
+      try {
+        const report = await fetchTriageReport(g.tokenAddress);
+        const currentLiquidityUsd = report.liquidityUsd;
+        const currentPriceUsd = report.priceUsd;
+        const lpChangePct =
+          g.initialLiquidityUsd > 0
+            ? Number(
+                (
+                  ((currentLiquidityUsd - g.initialLiquidityUsd) / g.initialLiquidityUsd) *
+                  100
+                ).toFixed(2)
+              )
+            : 0;
+        const priceChangePct =
+          g.initialPriceUsd > 0
+            ? Number(
+                (((currentPriceUsd - g.initialPriceUsd) / g.initialPriceUsd) * 100).toFixed(2)
+              )
+            : 0;
+        let triggerReason: GuardLiveCheckResult['triggerReason'] = null;
+        if (lpChangePct <= -Math.abs(g.lpDropAlertPct)) triggerReason = 'LP_DROP';
+        else if (priceChangePct >= Math.abs(g.takeProfitPct)) triggerReason = 'TAKE_PROFIT';
+        return {
+          tokenAddress: g.tokenAddress,
+          currentLiquidityUsd,
+          currentPriceUsd,
+          lpChangePct,
+          priceChangePct,
+          triggered: triggerReason !== null,
+          triggerReason,
+        };
+      } catch {
+        return {
+          tokenAddress: g.tokenAddress,
+          currentLiquidityUsd: g.lastLiquidityUsd,
+          currentPriceUsd: g.lastPriceUsd,
+          lpChangePct: 0,
+          priceChangePct: 0,
+          triggered: false,
+          triggerReason: null,
+        };
+      }
+    })
+  );
+
+  return { results, checkedAt: new Date().toISOString() };
 }

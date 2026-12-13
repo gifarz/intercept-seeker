@@ -475,6 +475,82 @@ export function RadarSkeleton() {
   );
 }
 
+export function WalletDetailSkeleton() {
+  const { colors } = useTheme();
+  return (
+    <View style={skelStyles.stack}>
+      <View style={skelStyles.rowBetween}>
+        <SkeletonBlock style={{ width: 128, height: 40, borderRadius: RADIUS.pill }} />
+        <SkeletonBlock style={{ width: 88, height: 40, borderRadius: RADIUS.pill }} />
+      </View>
+
+      <View
+        style={[
+          skelStyles.card,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        <View style={skelStyles.rowBetween}>
+          <View style={{ flex: 1, gap: 8 }}>
+            <SkeletonBlock style={{ width: 100, height: 20, borderRadius: RADIUS.pill }} />
+            <SkeletonBlock style={{ width: 140, height: 14 }} />
+            <SkeletonBlock style={{ width: 132, height: 28 }} />
+            <SkeletonBlock style={{ width: 170, height: 12 }} />
+          </View>
+          <SkeletonBlock style={{ width: 74, height: 74, borderRadius: 37 }} />
+        </View>
+
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          {[0, 1, 2].map((i) => (
+            <View
+              key={i}
+              style={{
+                flex: 1,
+                backgroundColor: colors.bg,
+                borderRadius: RADIUS.md,
+                padding: 12,
+                gap: 6,
+              }}
+            >
+              <SkeletonBlock style={{ width: 62, height: 11 }} />
+              <SkeletonBlock style={{ width: 74, height: 16 }} />
+            </View>
+          ))}
+        </View>
+      </View>
+
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        {[0, 1, 2].map((i) => (
+          <SkeletonBlock
+            key={i}
+            style={{ flex: 1, height: 46, borderRadius: RADIUS.pill }}
+          />
+        ))}
+      </View>
+
+      {[0, 1, 2, 3].map((i) => (
+        <View
+          key={i}
+          style={[
+            skelStyles.poolRow,
+            { backgroundColor: colors.surface, borderColor: colors.border },
+          ]}
+        >
+          <SkeletonBlock style={{ width: 42, height: 42, borderRadius: 21 }} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <SkeletonBlock style={{ width: '44%', height: 15 }} />
+            <SkeletonBlock style={{ width: '68%', height: 12 }} />
+          </View>
+          <View style={{ alignItems: 'flex-end', gap: 6 }}>
+            <SkeletonBlock style={{ width: 64, height: 15 }} />
+            <SkeletonBlock style={{ width: 42, height: 12 }} />
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
 const skelStyles = StyleSheet.create({
   stack: {
     gap: 12,

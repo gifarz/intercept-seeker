@@ -52,6 +52,10 @@ function fmtPct(val: number): string {
   return `${sign}${val.toFixed(1)}%`;
 }
 
+function fmtSymbol(sym: string): string {
+  return `$${sym.replace(/^\$+/, '')}`;
+}
+
 export function TriageHudCard({
   report,
   wallet,
@@ -179,7 +183,7 @@ export function TriageHudCard({
                     style={[styles.symbol, { color: colors.textPrimary }]}
                     numberOfLines={1}
                   >
-                    ${report.symbol}
+                    {fmtSymbol(report.symbol)}
                   </Text>
                   <Text
                     style={[styles.name, { color: colors.textSecondary }]}
@@ -492,42 +496,41 @@ export function TriageHudCard({
             },
           ]}
         >
-          <View style={styles.swapTop}>
-            <View>
-              <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
-                Quick Action
-              </Text>
-              <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
-                Sign safely via Solana Mobile Wallet
-              </Text>
-            </View>
-            <View style={styles.amountGroup}>
-              {SWAP_AMOUNTS_SOL.map((amt) => {
-                const active = selectedSol === amt;
-                return (
-                  <SpringPressable
-                    key={amt}
-                    onPress={() => setSelectedSol(amt)}
+          <View style={styles.swapHeader}>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>
+              Quick Action
+            </Text>
+            <Text style={[styles.cardSub, { color: colors.textSecondary }]}>
+              Pick size &amp; sign safely via Solana Mobile Wallet
+            </Text>
+          </View>
+
+          <View style={styles.amountGroup}>
+            {SWAP_AMOUNTS_SOL.map((amt) => {
+              const active = selectedSol === amt;
+              return (
+                <SpringPressable
+                  key={amt}
+                  onPress={() => setSelectedSol(amt)}
+                  style={[
+                    styles.amtPill,
+                    {
+                      backgroundColor: active ? colors.textPrimary : colors.surface,
+                      borderColor: active ? colors.textPrimary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
                     style={[
-                      styles.amtPill,
-                      {
-                        backgroundColor: active ? colors.textPrimary : colors.surface,
-                        borderColor: active ? colors.textPrimary : colors.border,
-                      },
+                      styles.amtText,
+                      { color: active ? colors.textInverse : colors.textSecondary },
                     ]}
                   >
-                    <Text
-                      style={[
-                        styles.amtText,
-                        { color: active ? colors.textInverse : colors.textSecondary },
-                      ]}
-                    >
-                      {amt}
-                    </Text>
-                  </SpringPressable>
-                );
-              })}
-            </View>
+                    {amt} SOL
+                  </Text>
+                </SpringPressable>
+              );
+            })}
           </View>
 
           <View style={styles.ctaRow}>
@@ -851,21 +854,20 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '900',
   },
-  swapTop: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8,
+  swapHeader: {
+    gap: 6,
   },
   amountGroup: {
     flexDirection: 'row',
     gap: 10,
+    width: '100%',
+    marginTop: 2,
   },
   amtPill: {
+    flex: 1,
     minHeight: 44,
-    minWidth: 48,
     borderRadius: RADIUS.pill,
-    paddingHorizontal: 14,
+    paddingHorizontal: 10,
     paddingVertical: 10,
     borderWidth: 1,
     alignItems: 'center',
