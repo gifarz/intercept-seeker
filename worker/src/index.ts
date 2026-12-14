@@ -204,6 +204,41 @@ export default {
         return jsonResponse({ quote, attribution: ATTRIBUTION_TEXT });
       }
 
+      // POST /api/swap/prepare (1-hop quote + tx build for fast mobile swaps)
+      if (url.pathname === '/api/swap/prepare' && request.method === 'POST') {
+        const body = (await request.json()) as {
+          inputMint?: string;
+          outputMint?: string;
+          amountLamports?: string;
+          userPublicKey?: string;
+          slippageBps?: number;
+        };
+        if (!body.inputMint || !body.outputMint || !body.amountLamports || !body.userPublicKey) {
+          return jsonResponse(
+            { error: 'inputMint, outputMint, amountLamports, and userPublicKey are required.' },
+            400
+          );
+        }
+        const quote = await getJupiterQuote({
+          inputMint: body.inputMint,
+          outputMint: body.outputMint,
+          amount: String(body.amountLamports),
+          slippageBps: Number(body.slippageBps ?? 300),
+        });
+        const tx = await buildJupiterSwapTx({
+          quoteResponse: quote,
+          userPublicKey: body.userPublicKey,
+        });
+        return jsonResponse({
+          swapTransaction: tx.swapTransaction,
+          lastValidBlockHeight: tx.lastValidBlockHeight,
+          simulationSlot: tx.simulationSlot,
+          outAmount: String(quote.outAmount ?? '0'),
+          priceImpactPct: String(quote.priceImpactPct ?? '0'),
+          attribution: ATTRIBUTION_TEXT,
+        });
+      }
+
       // POST /api/swap/tx
       if (url.pathname === '/api/swap/tx' && request.method === 'POST') {
         const body = (await request.json()) as {

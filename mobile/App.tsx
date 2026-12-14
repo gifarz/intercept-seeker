@@ -453,8 +453,23 @@ function InterceptAppInner() {
             onRunTriage={(input) => runTriage(input)}
             onInspectWallet={(addr) => handleInspectWallet(addr, 'intercept')}
             onConnectWallet={handleConnectWallet}
+            onWalletSession={(session) => {
+              setWallet(session);
+              fetchSolBalance(session.publicKey).then((bal) => {
+                if (bal !== null) {
+                  setWallet((prev) =>
+                    prev && prev.publicKey === session.publicKey
+                      ? { ...prev, solBalance: bal }
+                      : prev
+                  );
+                }
+              });
+            }}
             onArmGuard={handleArmGuard}
-            onSwapSuccess={refreshWalletBalance}
+            onSwapSuccess={() => {
+              refreshWalletBalance();
+              setTimeout(refreshWalletBalance, 3000);
+            }}
           />
         ) : activeTab === 'radar' ? (
           <RadarScreen onSelectToken={(addr) => runTriage(addr, 'radar')} />

@@ -8,9 +8,8 @@ import {
   Text,
   View,
 } from 'react-native';
-import { fetchSwapTransaction } from '../api/client';
 import { WSOL_MINT } from '../config';
-import { shortenAddress, signAndSendSwapTransaction } from '../services/wallet';
+import { executeFastMwaSwap, shortenAddress } from '../services/wallet';
 import { RADIUS, SHADOWS, SPACING } from '../theme';
 import { useTheme } from '../theme/ThemeContext';
 import type { TriageReport, WalletSession } from '../types';
@@ -23,6 +22,7 @@ interface Props {
   report: TriageReport;
   wallet: WalletSession | null;
   onConnectWallet: () => Promise<WalletSession | null>;
+  onWalletSession?: (session: WalletSession) => void;
   onSwitchToken: (tokenAddress: string) => void;
   onInspectWallet: (walletAddress: string) => void;
   onArmGuard: (report: TriageReport) => Promise<void>;
@@ -60,7 +60,7 @@ function fmtSymbol(sym: string): string {
 export function TriageHudCard({
   report,
   wallet,
-  onConnectWallet,
+  onWalletSession,
   onSwitchToken,
   onInspectWallet,
   onArmGuard,
@@ -99,24 +99,19 @@ export function TriageHudCard({
             label: 'DANGER',
           };
 
-  const executeSwapFlow = async (activeWallet: WalletSession) => {
+  const executeSwapFlow = async () => {
     try {
       setSwapping(true);
-      setSwapStep('quoting');
+      setSwapStep(wallet ? 'quoting' : 'signing');
       const lamports = Math.round(selectedSol * 1_000_000_000).toString();
-      const { swapTransaction, minContextSlot } = await fetchSwapTransaction({
+
+      const { signature, rpcUsed, elapsedMs } = await executeFastMwaSwap({
         inputMint: WSOL_MINT,
         outputMint: report.tokenAddress,
         amountLamports: lamports,
-        userPublicKey: activeWallet.publicKey,
         slippageBps: 300,
-        onStep: (s) => setSwapStep(s),
-      });
-
-      const { signature, rpcUsed, elapsedMs } = await signAndSendSwapTransaction({
-        swapTransactionBase64: swapTransaction,
-        authToken: activeWallet.authToken,
-        minContextSlot,
+        existingWallet: wallet,
+        onWalletConnected: onWalletSession,
         onStep: (s) => setSwapStep(s),
       });
 
@@ -125,10 +120,8 @@ export function TriageHudCard({
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       const relayNote =
         rpcUsed && typeof elapsedMs === 'number'
-          ? `\nRelay: ${rpcUsed} (${elapsedMs}ms)`
-          : rpcUsed
-            ? `\nRelay: ${rpcUsed}`
-            : '';
+          ? `\nSpeed: ${(elapsedMs / 1000).toFixed(1)}s (${rpcUsed})`
+          : '';
       Alert.alert(
         'Swap Sent',
         `Bought $${report.symbol} with ${selectedSol} SOL.\nSignature: ${shortenAddress(signature, 6)}${relayNote}`,
@@ -152,13 +145,6 @@ export function TriageHudCard({
 
   const handleQuickSwap = async () => {
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    let activeWallet = wallet;
-    if (!activeWallet) {
-      activeWallet = await onConnectWallet();
-      if (!activeWallet) return;
-      // Let Android finish tearing down the connect MWA session before starting the swap session
-      await new Promise((r) => setTimeout(r, 350));
-    }
 
     if (report.tokenAddress === WSOL_MINT) {
       Alert.alert('Same Asset', 'Token is already Wrapped SOL.');
@@ -166,21 +152,22 @@ export function TriageHudCard({
     }
 
     if (
-      activeWallet.solBalance !== null &&
-      activeWallet.solBalance < selectedSol + 0.0025
+      wallet &&
+      wallet.solBalance !== null &&
+      wallet.solBalance < selectedSol + 0.0025
     ) {
       Alert.alert(
         'Low SOL for Fees & Rent',
-        `Your wallet holds ${activeWallet.solBalance.toFixed(4)} SOL. Swapping ${selectedSol} SOL into an SPL token requires ~0.0025 SOL extra for token account rent and priority fees.`,
+        `Your wallet holds ${wallet.solBalance.toFixed(4)} SOL. Swapping ${selectedSol} SOL into an SPL token requires ~0.0025 SOL extra for token account rent and priority fees.`,
         [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Try Anyway', onPress: () => executeSwapFlow(activeWallet!) },
+          { text: 'Try Anyway', onPress: () => executeSwapFlow() },
         ]
       );
       return;
     }
 
-    await executeSwapFlow(activeWallet);
+    await executeSwapFlow();
   };
 
   const handleArmGuard = async () => {

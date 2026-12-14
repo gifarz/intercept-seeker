@@ -434,9 +434,46 @@ export async function fetchSwapTransaction(params: {
   priceImpactPct: string;
   minContextSlot?: number;
 }> {
-  const slippageBps = params.slippageBps ?? 200;
+  const slippageBps = params.slippageBps ?? 300;
 
   params.onStep?.('quoting');
+  const prepRes = await fetchWithTimeout(
+    `${ACTIVE_API_BASE}/api/swap/prepare`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        inputMint: params.inputMint,
+        outputMint: params.outputMint,
+        amountLamports: params.amountLamports,
+        userPublicKey: params.userPublicKey,
+        slippageBps,
+      }),
+    },
+    12_000
+  );
+
+  if (prepRes.status !== 404) {
+    const prepJson = (await prepRes.json()) as {
+      swapTransaction?: string;
+      simulationSlot?: number;
+      outAmount?: string;
+      priceImpactPct?: string;
+      error?: string;
+    };
+    if (!prepRes.ok || !prepJson.swapTransaction) {
+      throw new Error(prepJson.error || 'Swap preparation failed');
+    }
+    return {
+      swapTransaction: prepJson.swapTransaction,
+      outAmount: String(prepJson.outAmount ?? '0'),
+      priceImpactPct: String(prepJson.priceImpactPct ?? '0'),
+      minContextSlot:
+        typeof prepJson.simulationSlot === 'number' ? prepJson.simulationSlot : undefined,
+    };
+  }
+
+  // Fallback to 2-step quote + tx
   const qRes = await fetchWithTimeout(
     `${ACTIVE_API_BASE}/api/swap/quote?inputMint=${params.inputMint}&outputMint=${params.outputMint}&amount=${params.amountLamports}&slippageBps=${slippageBps}`,
     {},
