@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   Linking,
   Modal,
   Pressable,
@@ -21,6 +22,7 @@ interface Props {
   wallet: WalletSession | null;
   onClose: () => void;
   onViewPortfolio: (address: string) => void;
+  onRefreshBalance?: () => Promise<void>;
   onDisconnect: () => void;
 }
 
@@ -29,12 +31,25 @@ export function WalletDetailsModal({
   wallet,
   onClose,
   onViewPortfolio,
+  onRefreshBalance,
   onDisconnect,
 }: Props) {
   const { colors } = useTheme();
   const [copied, setCopied] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   if (!wallet) return null;
+
+  const handleRefresh = async () => {
+    if (!onRefreshBalance || refreshing) return;
+    setRefreshing(true);
+    try {
+      await onRefreshBalance();
+      await Haptics.selectionAsync();
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const handleCopy = async () => {
     await Clipboard.setStringAsync(wallet.publicKey);
@@ -86,9 +101,28 @@ export function WalletDetailsModal({
               { backgroundColor: colors.bg, borderColor: colors.border },
             ]}
           >
-            <Text style={[styles.balanceLabel, { color: colors.textMuted }]}>
-              AVAILABLE BALANCE
-            </Text>
+            <View style={styles.balanceHeaderRow}>
+              <Text style={[styles.balanceLabel, { color: colors.textMuted }]}>
+                AVAILABLE BALANCE
+              </Text>
+              {onRefreshBalance ? (
+                <SpringPressable
+                  onPress={handleRefresh}
+                  style={[
+                    styles.refreshPill,
+                    { backgroundColor: colors.surface, borderColor: colors.border },
+                  ]}
+                >
+                  {refreshing ? (
+                    <ActivityIndicator size="small" color={colors.tangerine} />
+                  ) : (
+                    <Text style={[styles.refreshText, { color: colors.tangerine }]}>
+                      ↻ Refresh
+                    </Text>
+                  )}
+                </SpringPressable>
+              ) : null}
+            </View>
             <Text style={[styles.balanceValue, { color: colors.textPrimary }]}>
               {wallet.solBalance !== null ? `${wallet.solBalance.toFixed(4)} SOL` : '— SOL'}
             </Text>
@@ -242,6 +276,24 @@ const styles = StyleSheet.create({
     padding: 20,
     borderWidth: 1,
     gap: 4,
+  },
+  balanceHeaderRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  refreshPill: {
+    minHeight: 32,
+    paddingHorizontal: 11,
+    paddingVertical: 4,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  refreshText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
   balanceLabel: {
     fontSize: 11,

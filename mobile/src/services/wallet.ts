@@ -9,9 +9,11 @@ import {
   VersionedTransaction,
 } from '@solana/web3.js';
 import { Buffer } from 'buffer';
-import { APP_IDENTITY, SOLANA_RPC_URL } from '../config';
+import { API_BASE_URL, APP_IDENTITY, SOLANA_RPC_URL } from '../config';
 import type { WalletSession } from '../types';
 
+const DEFAULT_WORKER_URL = 'https://intercept-api.gifar-portfolio.workers.dev';
+const ACTIVE_API_BASE = API_BASE_URL || DEFAULT_WORKER_URL;
 const connection = new Connection(SOLANA_RPC_URL, 'confirmed');
 
 function decodeMwaAddress(base64OrBase58Address: string): string {
@@ -28,6 +30,22 @@ function decodeMwaAddress(base64OrBase58Address: string): string {
 }
 
 export async function fetchSolBalance(publicKeyBase58: string): Promise<number | null> {
+  // 1. Try Worker CoinGecko + RPC endpoint first (never rate-limited like public RPC)
+  try {
+    const res = await fetch(
+      `${ACTIVE_API_BASE}/api/wallet/sol-balance?address=${encodeURIComponent(publicKeyBase58)}`
+    );
+    if (res.ok) {
+      const data = (await res.json()) as { solBalance?: number | null };
+      if (typeof data.solBalance === 'number' && Number.isFinite(data.solBalance)) {
+        return Number(data.solBalance.toFixed(4));
+      }
+    }
+  } catch {
+    // Fall through to direct Solana RPC
+  }
+
+  // 2. Fallback to direct Solana RPC
   try {
     const lamports = await connection.getBalance(new PublicKey(publicKeyBase58));
     return Number((lamports / LAMPORTS_PER_SOL).toFixed(4));

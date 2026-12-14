@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Animated,
+  AppState,
   BackHandler,
   Easing,
   type LayoutChangeEvent,
@@ -40,6 +41,7 @@ import {
 import {
   connectMobileWallet,
   disconnectMobileWallet,
+  fetchSolBalance,
 } from './src/services/wallet';
 import { RADIUS, SHADOWS, SPACING } from './src/theme';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
@@ -104,6 +106,19 @@ function InterceptAppInner() {
   const [triageReturnTab, setTriageReturnTab] = useState<TabKey | null>(null);
   const [walletReturnTab, setWalletReturnTab] = useState<TabKey | null>(null);
   const [showSplash, setShowSplash] = useState(true);
+  const walletRef = useRef<WalletSession | null>(null);
+  walletRef.current = wallet;
+
+  const refreshWalletBalance = useCallback(async () => {
+    const active = walletRef.current;
+    if (!active) return;
+    const latest = await fetchSolBalance(active.publicKey);
+    if (latest !== null) {
+      setWallet((prev) =>
+        prev && prev.publicKey === active.publicKey ? { ...prev, solBalance: latest } : prev
+      );
+    }
+  }, []);
 
   const [dockWidth, setDockWidth] = useState(0);
   const indicatorX = useRef(new Animated.Value(0)).current;
@@ -243,6 +258,42 @@ function InterceptAppInner() {
     loadGuards().then(setGuards);
   }, []);
 
+  // Auto-refresh connected wallet SOL balance whenever user returns to app (e.g. after Phantom deposit)
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active' && walletRef.current) {
+        refreshWalletBalance();
+      }
+    });
+    return () => sub.remove();
+  }, [refreshWalletBalance]);
+
+  // Also refresh balance when switching tabs while connected
+  useEffect(() => {
+    if (walletRef.current) {
+      refreshWalletBalance();
+    }
+  }, [activeTab, refreshWalletBalance]);
+
+  // Keep navbar SOL balance immediately in sync whenever user views their own wallet profile
+  useEffect(() => {
+    if (!wallet || !walletProfile || walletProfile.walletAddress !== wallet.publicKey) {
+      return;
+    }
+    const nativeSol = walletProfile.holdings.find(
+      (h) =>
+        h.tokenType === 'native' ||
+        h.address === '11111111111111111111111111111111' ||
+        h.symbol.toUpperCase() === 'SOL'
+    );
+    const nextSol = nativeSol ? Number(nativeSol.balance.toFixed(4)) : 0;
+    if (wallet.solBalance !== nextSol) {
+      setWallet((prev) =>
+        prev && prev.publicKey === wallet.publicKey ? { ...prev, solBalance: nextSol } : prev
+      );
+    }
+  }, [wallet, walletProfile]);
+
   useEffect(() => {
     if (!hasShareIntent) return;
     setShowSplash(false);
@@ -353,7 +404,10 @@ function InterceptAppInner() {
             wallet={wallet}
             connecting={connectingWallet}
             onConnect={handleConnectWallet}
-            onOpenDetails={() => setWalletModalVisible(true)}
+            onOpenDetails={() => {
+              setWalletModalVisible(true);
+              refreshWalletBalance();
+            }}
           />
         </View>
       </View>
@@ -377,6 +431,7 @@ function InterceptAppInner() {
             onInspectWallet={(addr) => handleInspectWallet(addr, 'intercept')}
             onConnectWallet={handleConnectWallet}
             onArmGuard={handleArmGuard}
+            onSwapSuccess={refreshWalletBalance}
           />
         ) : activeTab === 'radar' ? (
           <RadarScreen onSelectToken={(addr) => runTriage(addr, 'radar')} />
@@ -468,6 +523,7 @@ function InterceptAppInner() {
         wallet={wallet}
         onClose={() => setWalletModalVisible(false)}
         onViewPortfolio={(addr) => handleInspectWallet(addr, activeTab)}
+        onRefreshBalance={refreshWalletBalance}
         onDisconnect={handleDisconnectWallet}
       />
 

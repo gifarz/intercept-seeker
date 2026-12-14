@@ -36,6 +36,7 @@ interface Props {
   onInspectWallet: (walletAddress: string) => void;
   onConnectWallet: () => Promise<WalletSession | null>;
   onArmGuard: (report: TriageReport) => Promise<void>;
+  onSwapSuccess?: () => void;
 }
 
 export function InterceptScreen({
@@ -49,6 +50,7 @@ export function InterceptScreen({
   onInspectWallet,
   onConnectWallet,
   onArmGuard,
+  onSwapSuccess,
 }: Props) {
   const { colors, isDark } = useTheme();
   const [inputText, setInputText] = useState('');
@@ -280,6 +282,7 @@ export function InterceptScreen({
               }}
               onInspectWallet={onInspectWallet}
               onArmGuard={onArmGuard}
+              onSwapSuccess={onSwapSuccess}
             />
           </View>
         ) : null}

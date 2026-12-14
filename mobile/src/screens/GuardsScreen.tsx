@@ -81,23 +81,29 @@ export function GuardsScreen({
             const live = byAddr.get(g.tokenAddress);
             if (!live) return g;
 
-            let status = g.status;
-            if (live.triggerReason === 'LP_DROP' && g.status !== 'TRIGGERED_LP') {
+            let status: LiquidityGuard['status'] = g.status;
+            if (live.triggerReason === null) {
+              status = 'ARMED';
+            } else if (live.triggerReason === 'LP_DROP') {
+              if (g.status !== 'TRIGGERED_LP') {
+                await sendGuardAlertNotification({
+                  symbol: g.symbol.replace(/^\$+/, ''),
+                  tokenAddress: g.tokenAddress,
+                  reason: 'LP_DROP',
+                  deltaPct: live.lpChangePct,
+                });
+              }
               status = 'TRIGGERED_LP';
-              await sendGuardAlertNotification({
-                symbol: g.symbol.replace(/^\$+/, ''),
-                tokenAddress: g.tokenAddress,
-                reason: 'LP_DROP',
-                deltaPct: live.lpChangePct,
-              });
-            } else if (live.triggerReason === 'TAKE_PROFIT' && g.status !== 'TRIGGERED_TP') {
+            } else if (live.triggerReason === 'TAKE_PROFIT') {
+              if (g.status !== 'TRIGGERED_TP') {
+                await sendGuardAlertNotification({
+                  symbol: g.symbol.replace(/^\$+/, ''),
+                  tokenAddress: g.tokenAddress,
+                  reason: 'TAKE_PROFIT',
+                  deltaPct: live.priceChangePct,
+                });
+              }
               status = 'TRIGGERED_TP';
-              await sendGuardAlertNotification({
-                symbol: g.symbol.replace(/^\$+/, ''),
-                tokenAddress: g.tokenAddress,
-                reason: 'TAKE_PROFIT',
-                deltaPct: live.priceChangePct,
-              });
             }
 
             return {

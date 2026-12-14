@@ -219,6 +219,55 @@ export default {
         return jsonResponse(tx);
       }
 
+      // GET /api/wallet/sol-balance?address=<solana_wallet_address>
+      if (url.pathname === '/api/wallet/sol-balance' && request.method === 'GET') {
+        const address = (url.searchParams.get('address') ?? '').trim();
+        if (!address || address.length < 32 || address.length > 44) {
+          return jsonResponse({ error: 'Valid Solana wallet address is required.' }, 400);
+        }
+
+        const cgSol = await client.getNativeSolBalance(address);
+        if (cgSol !== null) {
+          return jsonResponse(
+            {
+              address,
+              solBalance: cgSol,
+              source: 'coingecko',
+              attribution: ATTRIBUTION_TEXT,
+            },
+            200,
+            { 'cache-control': 'no-store' }
+          );
+        }
+
+        // Direct Solana JSON-RPC fallback
+        const rpcUrl = env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
+        const rpcRes = await fetch(rpcUrl, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'getBalance',
+            params: [address],
+          }),
+        });
+        const rpcJson = (await rpcRes.json()) as { result?: { value?: number } };
+        const lamports = rpcJson?.result?.value;
+        const rpcSol =
+          typeof lamports === 'number' ? Number((lamports / 1_000_000_000).toFixed(4)) : null;
+
+        return jsonResponse(
+          {
+            address,
+            solBalance: rpcSol,
+            source: 'solana-rpc',
+          },
+          200,
+          { 'cache-control': 'no-store' }
+        );
+      }
+
       // POST /api/guard/check
       if (url.pathname === '/api/guard/check' && request.method === 'POST') {
         const body = (await request.json()) as GuardCheckRequest;
@@ -226,10 +275,13 @@ export default {
         const results: GuardCheckItem[] = await Promise.all(
           tokens.map(async (item) => {
             const overview = await client.getTokenWithPools(item.tokenAddress);
+            // Match buildTriageReport() liquidity calculation exactly so Guards and HUD never diverge
+            const topPoolLp = overview?.topPools[0]?.liquidityUsd ?? 0;
+            const totalReserveLp = overview?.totalReserveUsd ?? 0;
             const currentLiquidityUsd =
-              overview?.topPools[0]?.liquidityUsd ?? overview?.totalReserveUsd ?? item.initialLiquidityUsd;
+              Math.max(topPoolLp, totalReserveLp) || item.initialLiquidityUsd;
             const currentPriceUsd =
-              overview?.topPools[0]?.priceUsd ?? overview?.priceUsd ?? item.initialPriceUsd;
+              overview?.topPools[0]?.priceUsd || overview?.priceUsd || item.initialPriceUsd;
 
             const lpChangePct =
               item.initialLiquidityUsd > 0

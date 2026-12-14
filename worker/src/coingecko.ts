@@ -527,6 +527,12 @@ export class CoinGeckoOnchainClient {
 
   async getTokenImageMap(addresses: string[]): Promise<Map<string, string | null>> {
     const map = new Map<string, string | null>();
+    // Always include native SOL & WSOL icons even if a wallet holds only native SOL
+    const SOL_LOGO =
+      'https://coin-images.coingecko.com/coins/images/4128/large/solana.png?1718769756';
+    map.set('11111111111111111111111111111111', SOL_LOGO);
+    map.set('So11111111111111111111111111111111111111112', SOL_LOGO);
+
     const unique = Array.from(
       new Set(
         addresses.filter(
@@ -562,16 +568,37 @@ export class CoinGeckoOnchainClient {
       // Non-fatal; TokenAvatar falls back cleanly
     }
 
-    // Native SOL icon
-    map.set(
-      '11111111111111111111111111111111',
-      'https://coin-images.coingecko.com/coins/images/4128/large/solana.png?1718769756'
-    );
-    map.set(
-      'So11111111111111111111111111111111111111112',
-      'https://coin-images.coingecko.com/coins/images/4128/large/solana.png?1718769756'
-    );
     return map;
+  }
+
+  async getNativeSolBalance(walletAddress: string): Promise<number | null> {
+    if (this.cfg.apiMode !== 'coingecko-analyst') return null;
+    try {
+      const payload = await this.fetchJson<{
+        data?: {
+          attributes?: {
+            balances?: Array<{
+              address?: string;
+              token_type?: string;
+              symbol?: string;
+              balance?: string | number;
+            }>;
+          };
+        };
+      }>(`/wallets/${encodeURIComponent(walletAddress)}/balances?networks=solana`, 10);
+
+      const balances = payload.data?.attributes?.balances ?? [];
+      const nativeSol = balances.find(
+        (b) =>
+          b.token_type === 'native' ||
+          b.address === '11111111111111111111111111111111' ||
+          (b.symbol?.toUpperCase() === 'SOL' && b.token_type !== 'spl')
+      );
+      if (!nativeSol) return 0;
+      return Number(toNum(nativeSol.balance).toFixed(4));
+    } catch {
+      return null;
+    }
   }
 
   async getWalletProfile(walletAddress: string): Promise<WalletProfileReport> {

@@ -26,6 +26,7 @@ interface Props {
   onSwitchToken: (tokenAddress: string) => void;
   onInspectWallet: (walletAddress: string) => void;
   onArmGuard: (report: TriageReport) => Promise<void>;
+  onSwapSuccess?: () => void;
 }
 
 const SWAP_AMOUNTS_SOL = [0.01, 0.05, 0.1] as const;
@@ -63,6 +64,7 @@ export function TriageHudCard({
   onSwitchToken,
   onInspectWallet,
   onArmGuard,
+  onSwapSuccess,
 }: Props) {
   const { colors, isDark } = useTheme();
   const [selectedSol, setSelectedSol] = useState<number>(0.01);
@@ -126,6 +128,7 @@ export function TriageHudCard({
       });
 
       setLastTxSig(signature);
+      onSwapSuccess?.();
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Alert.alert(
         'Swap Sent via MWA',
