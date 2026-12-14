@@ -9,6 +9,7 @@ import {
   VersionedTransaction,
 } from '@solana/web3.js';
 import { Buffer } from 'buffer';
+import { AppState } from 'react-native';
 import { broadcastSignedSwapTx } from '../api/client';
 import { API_BASE_URL, APP_IDENTITY, SOLANA_RPC_URL } from '../config';
 import type { WalletSession } from '../types';
@@ -111,6 +112,7 @@ async function authorizeInSession(
 export async function signSwapTransaction(params: {
   swapTransactionBase64: string;
   authToken?: string;
+  minContextSlot?: number;
 }): Promise<{ signedTransactionBase64?: string; directSignature?: string }> {
   const txBytes = Buffer.from(params.swapTransactionBase64, 'base64');
   const versionedTx = VersionedTransaction.deserialize(txBytes);
@@ -119,54 +121,106 @@ export async function signSwapTransaction(params: {
     await authorizeInSession(wallet, params.authToken);
 
     try {
-      const signedTxs = await wallet.signTransactions({
+      // MWA 2.0 standard path: signAndSendTransactions with minContextSlot + fast processed/skipPreflight options
+      const signatures = await wallet.signAndSendTransactions({
         transactions: [versionedTx],
+        ...(typeof params.minContextSlot === 'number'
+          ? { minContextSlot: params.minContextSlot }
+          : {}),
+        commitment: 'processed',
+        skipPreflight: true,
+        maxRetries: 5,
       });
-      const signed = signedTxs[0];
-      if (!signed) {
-        throw new Error('Wallet returned no signed transaction.');
+      const sig = signatures[0];
+      if (!sig) {
+        throw new Error('Wallet did not return a transaction signature.');
       }
-      return {
-        signedTransactionBase64: Buffer.from(signed.serialize()).toString('base64'),
-      };
+      return { directSignature: sig };
     } catch (err) {
       const msg = err instanceof Error ? err.message.toLowerCase() : '';
-      // Fall back to signAndSendTransactions only when wallet lacks signTransactions support
-      if (msg.includes('not supported') || msg.includes('unsupported') || msg.includes('method not found')) {
-        const signatures = await wallet.signAndSendTransactions({
+      // If wallet's own RPC failed to submit (e.g. -4 NOT_SUBMITTED / rate limit), fall back to signTransactions + Helius Worker relay
+      const isWalletRpcFailure =
+        msg.includes('not submitted') ||
+        msg.includes('not_submitted') ||
+        msg.includes('rpc') ||
+        msg.includes('429') ||
+        msg.includes('timeout') ||
+        msg.includes('not supported');
+
+      if (isWalletRpcFailure) {
+        const signedTxs = await wallet.signTransactions({
           transactions: [versionedTx],
         });
-        const sig = signatures[0];
-        if (!sig) throw new Error('Wallet did not return a transaction signature.');
-        return { directSignature: sig };
+        const signed = signedTxs[0];
+        if (!signed) {
+          throw new Error('Wallet returned no signed transaction.');
+        }
+        return {
+          signedTransactionBase64: Buffer.from(signed.serialize()).toString('base64'),
+        };
       }
       throw err;
     }
   });
 
-  const timeoutPromise = new Promise<never>((_, reject) =>
-    setTimeout(
-      () => reject(new Error('Wallet approval timed out after 60s. Please retry in your wallet.')),
-      60_000
-    )
-  );
+  // Cleanly recover if the wallet sheet closes and returns focus to Intercept without resolving MWA
+  let focusTimer: ReturnType<typeof setTimeout> | null = null;
+  let hardTimer: ReturnType<typeof setTimeout> | null = null;
+  let leftForeground = false;
 
-  return Promise.race([txPromise, timeoutPromise]);
+  const guardPromise = new Promise<never>((_, reject) => {
+    hardTimer = setTimeout(
+      () =>
+        reject(
+          new Error('Wallet approval timed out after 45s. Please retry in your wallet.')
+        ),
+      45_000
+    );
+
+    const sub = AppState.addEventListener('change', (nextState) => {
+      if (nextState !== 'active') {
+        leftForeground = true;
+        if (focusTimer) {
+          clearTimeout(focusTimer);
+          focusTimer = null;
+        }
+      } else if (leftForeground) {
+        focusTimer = setTimeout(() => {
+          sub.remove();
+          reject(
+            new Error(
+              'Wallet closed without returning a signature. Please retry the swap.'
+            )
+          );
+        }, 5_000);
+      }
+    });
+
+    txPromise.finally(() => {
+      sub.remove();
+      if (focusTimer) clearTimeout(focusTimer);
+      if (hardTimer) clearTimeout(hardTimer);
+    });
+  });
+
+  return Promise.race([txPromise, guardPromise]);
 }
 
 export async function signAndSendSwapTransaction(params: {
   swapTransactionBase64: string;
   authToken?: string;
+  minContextSlot?: number;
   onStep?: (step: 'signing' | 'broadcasting') => void;
 }): Promise<{ signature: string; rpcUsed?: string; elapsedMs?: number }> {
   params.onStep?.('signing');
   const signResult = await signSwapTransaction({
     swapTransactionBase64: params.swapTransactionBase64,
     authToken: params.authToken,
+    minContextSlot: params.minContextSlot,
   });
 
   if (signResult.directSignature) {
-    return { signature: signResult.directSignature, rpcUsed: 'wallet' };
+    return { signature: signResult.directSignature, rpcUsed: 'wallet-mwa' };
   }
 
   if (!signResult.signedTransactionBase64) {

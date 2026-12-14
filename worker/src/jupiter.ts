@@ -32,7 +32,11 @@ export async function getJupiterQuote(params: JupiterQuoteParams): Promise<Recor
 export async function buildJupiterSwapTx(params: {
   quoteResponse: Record<string, unknown>;
   userPublicKey: string;
-}): Promise<{ swapTransaction: string; lastValidBlockHeight: number }> {
+}): Promise<{
+  swapTransaction: string;
+  lastValidBlockHeight: number;
+  simulationSlot?: number;
+}> {
   const res = await fetch(`${JUPITER_LITE_API}/swap`, {
     method: 'POST',
     headers: {
@@ -60,7 +64,11 @@ export async function buildJupiterSwapTx(params: {
     throw new Error(`Jupiter swap build failed (${res.status}): ${body}`);
   }
 
-  return (await res.json()) as { swapTransaction: string; lastValidBlockHeight: number };
+  return (await res.json()) as {
+    swapTransaction: string;
+    lastValidBlockHeight: number;
+    simulationSlot?: number;
+  };
 }
 
 function classifyRpcLabel(rpcUrl: string): string {

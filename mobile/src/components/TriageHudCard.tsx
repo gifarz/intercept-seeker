@@ -104,7 +104,7 @@ export function TriageHudCard({
       setSwapping(true);
       setSwapStep('quoting');
       const lamports = Math.round(selectedSol * 1_000_000_000).toString();
-      const { swapTransaction } = await fetchSwapTransaction({
+      const { swapTransaction, minContextSlot } = await fetchSwapTransaction({
         inputMint: WSOL_MINT,
         outputMint: report.tokenAddress,
         amountLamports: lamports,
@@ -116,6 +116,7 @@ export function TriageHudCard({
       const { signature, rpcUsed, elapsedMs } = await signAndSendSwapTransaction({
         swapTransactionBase64: swapTransaction,
         authToken: activeWallet.authToken,
+        minContextSlot,
         onStep: (s) => setSwapStep(s),
       });
 
@@ -155,6 +156,8 @@ export function TriageHudCard({
     if (!activeWallet) {
       activeWallet = await onConnectWallet();
       if (!activeWallet) return;
+      // Let Android finish tearing down the connect MWA session before starting the swap session
+      await new Promise((r) => setTimeout(r, 350));
     }
 
     if (report.tokenAddress === WSOL_MINT) {

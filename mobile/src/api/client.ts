@@ -428,7 +428,12 @@ export async function fetchSwapTransaction(params: {
   userPublicKey: string;
   slippageBps?: number;
   onStep?: (step: 'quoting' | 'building') => void;
-}): Promise<{ swapTransaction: string; outAmount: string; priceImpactPct: string }> {
+}): Promise<{
+  swapTransaction: string;
+  outAmount: string;
+  priceImpactPct: string;
+  minContextSlot?: number;
+}> {
   const slippageBps = params.slippageBps ?? 200;
 
   params.onStep?.('quoting');
@@ -453,7 +458,11 @@ export async function fetchSwapTransaction(params: {
     },
     12_000
   );
-  const txJson = (await txRes.json()) as { swapTransaction?: string; error?: string };
+  const txJson = (await txRes.json()) as {
+    swapTransaction?: string;
+    simulationSlot?: number;
+    error?: string;
+  };
   if (!txRes.ok || !txJson.swapTransaction) {
     throw new Error(txJson.error || 'Swap transaction build failed');
   }
@@ -461,6 +470,8 @@ export async function fetchSwapTransaction(params: {
     swapTransaction: txJson.swapTransaction,
     outAmount: String(qJson.quote.outAmount ?? '0'),
     priceImpactPct: String(qJson.quote.priceImpactPct ?? '0'),
+    minContextSlot:
+      typeof txJson.simulationSlot === 'number' ? txJson.simulationSlot : undefined,
   };
 }
 
