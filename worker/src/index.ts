@@ -1,5 +1,10 @@
 import { CoinGeckoOnchainClient } from './coingecko';
-import { buildJupiterSwapTx, getJupiterQuote, sendSignedSolanaTransaction } from './jupiter';
+import {
+  buildJupiterSwapTx,
+  getJupiterQuote,
+  getSafeConfirmedSlot,
+  sendSignedSolanaTransaction,
+} from './jupiter';
 import { parseSharedInput } from './parser';
 import { ATTRIBUTION_TEXT, buildTriageReport } from './triage';
 import type {
@@ -219,20 +224,27 @@ export default {
             400
           );
         }
-        const quote = await getJupiterQuote({
-          inputMint: body.inputMint,
-          outputMint: body.outputMint,
-          amount: String(body.amountLamports),
-          slippageBps: Number(body.slippageBps ?? 300),
-        });
+        const [quote, confirmedSlot] = await Promise.all([
+          getJupiterQuote({
+            inputMint: body.inputMint,
+            outputMint: body.outputMint,
+            amount: String(body.amountLamports),
+            slippageBps: Number(body.slippageBps ?? 300),
+          }),
+          getSafeConfirmedSlot(env.SOLANA_RPC_URL),
+        ]);
         const tx = await buildJupiterSwapTx({
           quoteResponse: quote,
           userPublicKey: body.userPublicKey,
         });
+        const safeMinContextSlot =
+          confirmedSlot ??
+          (typeof tx.simulationSlot === 'number' ? Math.max(0, tx.simulationSlot - 32) : undefined);
         return jsonResponse({
           swapTransaction: tx.swapTransaction,
           lastValidBlockHeight: tx.lastValidBlockHeight,
           simulationSlot: tx.simulationSlot,
+          safeMinContextSlot,
           outAmount: String(quote.outAmount ?? '0'),
           priceImpactPct: String(quote.priceImpactPct ?? '0'),
           attribution: ATTRIBUTION_TEXT,
@@ -273,6 +285,8 @@ export default {
             signature: sent.signature,
             rpcUsed: sent.rpcUsed,
             elapsedMs: sent.elapsedMs,
+            confirmed: sent.confirmed,
+            confirmationStatus: sent.confirmationStatus,
             explorerUrl: `https://solscan.io/tx/${sent.signature}`,
           });
         } catch (err) {

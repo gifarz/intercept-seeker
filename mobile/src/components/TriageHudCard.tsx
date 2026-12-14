@@ -1,5 +1,5 @@
 import * as Haptics from 'expo-haptics';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -74,6 +74,11 @@ export function TriageHudCard({
   const [lastTxSig, setLastTxSig] = useState<string | null>(null);
   const [guardArmed, setGuardArmed] = useState(false);
 
+  useEffect(() => {
+    setLastTxSig(null);
+    setGuardArmed(false);
+  }, [report.tokenAddress]);
+
   const verdictMeta =
     report.verdict === 'SAFE'
       ? {
@@ -105,7 +110,7 @@ export function TriageHudCard({
       setSwapStep(wallet ? 'quoting' : 'signing');
       const lamports = Math.round(selectedSol * 1_000_000_000).toString();
 
-      const { signature, rpcUsed, elapsedMs } = await executeFastMwaSwap({
+      const { signature, rpcUsed, elapsedMs, confirmed } = await executeFastMwaSwap({
         inputMint: WSOL_MINT,
         outputMint: report.tokenAddress,
         amountLamports: lamports,
@@ -123,7 +128,7 @@ export function TriageHudCard({
           ? `\nSpeed: ${(elapsedMs / 1000).toFixed(1)}s (${rpcUsed})`
           : '';
       Alert.alert(
-        'Swap Sent',
+        confirmed ? 'Swap Confirmed' : 'Swap Sent',
         `Bought $${report.symbol} with ${selectedSol} SOL.\nSignature: ${shortenAddress(signature, 6)}${relayNote}`,
         [
           {
@@ -134,9 +139,17 @@ export function TriageHudCard({
         ]
       );
     } catch (err) {
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
       const msg = err instanceof Error ? err.message : 'Swap failed';
-      Alert.alert('Swap Error', msg);
+      const lower = msg.toLowerCase();
+      const isCancelled =
+        lower.includes('cancel') || lower.includes('closed before completing');
+      if (isCancelled) {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+        Alert.alert('Swap Cancelled', msg);
+      } else {
+        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+        Alert.alert('Swap Error', msg);
+      }
     } finally {
       setSwapping(false);
       setSwapStep(null);

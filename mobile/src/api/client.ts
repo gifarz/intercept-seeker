@@ -432,7 +432,7 @@ export async function fetchSwapTransaction(params: {
   swapTransaction: string;
   outAmount: string;
   priceImpactPct: string;
-  minContextSlot?: number;
+  safeMinContextSlot?: number;
 }> {
   const slippageBps = params.slippageBps ?? 300;
 
@@ -457,6 +457,7 @@ export async function fetchSwapTransaction(params: {
     const prepJson = (await prepRes.json()) as {
       swapTransaction?: string;
       simulationSlot?: number;
+      safeMinContextSlot?: number;
       outAmount?: string;
       priceImpactPct?: string;
       error?: string;
@@ -464,12 +465,17 @@ export async function fetchSwapTransaction(params: {
     if (!prepRes.ok || !prepJson.swapTransaction) {
       throw new Error(prepJson.error || 'Swap preparation failed');
     }
+    const safeMinContextSlot =
+      typeof prepJson.safeMinContextSlot === 'number'
+        ? prepJson.safeMinContextSlot
+        : typeof prepJson.simulationSlot === 'number'
+          ? Math.max(0, prepJson.simulationSlot - 32)
+          : undefined;
     return {
       swapTransaction: prepJson.swapTransaction,
       outAmount: String(prepJson.outAmount ?? '0'),
       priceImpactPct: String(prepJson.priceImpactPct ?? '0'),
-      minContextSlot:
-        typeof prepJson.simulationSlot === 'number' ? prepJson.simulationSlot : undefined,
+      safeMinContextSlot,
     };
   }
 
@@ -507,14 +513,22 @@ export async function fetchSwapTransaction(params: {
     swapTransaction: txJson.swapTransaction,
     outAmount: String(qJson.quote.outAmount ?? '0'),
     priceImpactPct: String(qJson.quote.priceImpactPct ?? '0'),
-    minContextSlot:
-      typeof txJson.simulationSlot === 'number' ? txJson.simulationSlot : undefined,
+    safeMinContextSlot:
+      typeof txJson.simulationSlot === 'number'
+        ? Math.max(0, txJson.simulationSlot - 32)
+        : undefined,
   };
 }
 
 export async function broadcastSignedSwapTx(
   signedTransactionBase64: string
-): Promise<{ signature: string; rpcUsed?: string; elapsedMs?: number }> {
+): Promise<{
+  signature: string;
+  rpcUsed?: string;
+  elapsedMs?: number;
+  confirmed?: boolean;
+  confirmationStatus?: string;
+}> {
   const res = await fetchWithTimeout(
     `${ACTIVE_API_BASE}/api/swap/send`,
     {
@@ -522,12 +536,14 @@ export async function broadcastSignedSwapTx(
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ signedTransaction: signedTransactionBase64 }),
     },
-    15_000
+    20_000
   );
   const data = (await res.json()) as {
     signature?: string;
     rpcUsed?: string;
     elapsedMs?: number;
+    confirmed?: boolean;
+    confirmationStatus?: string;
     error?: string;
   };
   if (!res.ok || !data.signature) {
@@ -537,6 +553,8 @@ export async function broadcastSignedSwapTx(
     signature: data.signature,
     rpcUsed: data.rpcUsed,
     elapsedMs: data.elapsedMs,
+    confirmed: data.confirmed,
+    confirmationStatus: data.confirmationStatus,
   };
 }
 
