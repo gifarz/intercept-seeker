@@ -57,7 +57,7 @@ Mobile Solana traders discover long-tail tokens inside Telegram, Discord, and X,
    - **Risk Verdict (`SAFE` / `CAUTION` / `DANGER`)** with tactile Seeker haptic feedback.
 3. **Smart Money Solana Wallet Tracker** — Powered by CoinGecko's **Solana Wallet API** (`/balances`, `/pnl`, `/trades`), letting you inspect verified Alpha DEX traders, active pool whales, or any Solana wallet's holdings and realized PnL.
 4. **CoinGecko Megafilter Radar** — Curated Solana discovery feeds (*Fresh <48h*, *Deep Movers*, *Dip Reversals*) powered by `/onchain/pools/megafilter`.
-5. **1-Tap Solana Mobile Wallet Adapter (MWA 2.0) + Helius RPC Relay** — Sign transactions in Phantom, Solflare, or Seed Vault and relay directly via Jupiter + Cloudflare Worker (`POST /api/swap/send`) with dynamic slippage and capped high-priority fees.
+5. **1-Tap Solana Mobile Wallet Adapter (MWA 2.0) + Helius RPC Relay** — Sign transactions locally via `signTransactions` and relay + confirm directly through Jupiter + Cloudflare Worker (`POST /api/swap/send`) with dynamic slippage, preflight validation, and capped high-priority fees. *(Tested & verified with **Phantom**, **Solflare**, and **Seed Vault** on Android.)*
 6. **Native Liquidity & Take-Profit Guards** — Watch pool reserves and live price deltas (`-20% LP` / `+50% price`) with native Android alerts.
 
 ---

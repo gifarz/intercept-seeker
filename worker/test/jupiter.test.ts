@@ -22,6 +22,31 @@ describe('extractRpcErrorMessage & extractOnChainErrorMessage', () => {
     expect(msg).toContain('rent');
   });
 
+  it('rejects 0-SOL AccountNotFound / no-prior-credit immediately without skipPreflight retry', async () => {
+    let fetchCount = 0;
+
+    globalThis.fetch = (async () => {
+      fetchCount++;
+      return new Response(
+        JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          error: {
+            code: -32002,
+            message: 'Transaction simulation failed: Attempt to debit an account but found no record of a prior credit.',
+            data: { err: 'AccountNotFound' },
+          },
+        }),
+        { status: 200, headers: { 'content-type': 'application/json' } }
+      );
+    }) as unknown as typeof fetch;
+
+    await expect(
+      sendSignedSolanaTransaction('AQIDBA==', 'https://mainnet.helius-rpc.com/?api-key=test')
+    ).rejects.toThrow('Insufficient SOL');
+    expect(fetchCount).toBe(1);
+  });
+
   it('maps slippage custom error 6001 from on-chain status', () => {
     const msg = extractOnChainErrorMessage({
       InstructionError: [2, { Custom: 6001 }],

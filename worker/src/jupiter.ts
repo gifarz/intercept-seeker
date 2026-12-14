@@ -80,7 +80,9 @@ export async function buildJupiterSwapTx(params: {
     if (
       lowerSim.includes('insufficientfunds') ||
       lowerSim.includes('insufficientfundsforrent') ||
-      lowerSim.includes('insufficient lamports')
+      lowerSim.includes('insufficient lamports') ||
+      lowerSim.includes('accountnotfound') ||
+      lowerSim.includes('no record of a prior credit')
     ) {
       throw new Error(
         'Insufficient SOL to cover swap amount, token account rent (~0.002 SOL), and network fee.'
@@ -148,7 +150,9 @@ export function extractRpcErrorMessage(rpcError: { code?: number; message?: stri
   if (
     combined.includes('insufficient lamports') ||
     combined.includes('insufficientfunds') ||
-    combined.includes('insufficient')
+    combined.includes('insufficient') ||
+    combined.includes('accountnotfound') ||
+    combined.includes('no record of a prior credit')
   ) {
     return 'Insufficient SOL to cover swap amount, token account rent (~0.002 SOL), and network fee.';
   }
@@ -195,7 +199,6 @@ function isDeterministicRpcError(rpcError: { code?: number; message?: string; da
   if (
     combined.includes('mincontextslotnotreached') ||
     combined.includes('minimum context slot') ||
-    combined.includes('accountnotfound') ||
     combined.includes('node is behind')
   ) {
     return false;
@@ -203,12 +206,15 @@ function isDeterministicRpcError(rpcError: { code?: number; message?: string; da
 
   return (
     combined.includes('insufficient') ||
+    combined.includes('accountnotfound') ||
+    combined.includes('no record of a prior credit') ||
     combined.includes('slippage') ||
     combined.includes('0x1771') ||
     combined.includes('6001') ||
     combined.includes('blockhash not found') ||
     combined.includes('signature verification') ||
-    combined.includes('already processed')
+    combined.includes('already processed') ||
+    combined.includes('transaction simulation failed')
   );
 }
 
