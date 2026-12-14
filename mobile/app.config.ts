@@ -3,7 +3,7 @@ import type { ExpoConfig } from 'expo/config';
 const config: ExpoConfig = {
   name: 'Intercept',
   slug: 'intercept-seeker',
-  version: '1.5.4',
+  version: '1.5.5',
   orientation: 'portrait',
   scheme: 'intercept',
   userInterfaceStyle: 'automatic',
@@ -18,7 +18,7 @@ const config: ExpoConfig = {
   },
   android: {
     package: 'com.intercept.seeker',
-    versionCode: 11,
+    versionCode: 12,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
       backgroundColor: '#F8F8F7',

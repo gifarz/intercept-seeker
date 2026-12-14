@@ -1,5 +1,4 @@
 import {
-  SolanaSignTransactions,
   transact,
   type MobileWallet,
 } from '@solana-mobile/mobile-wallet-adapter-protocol';
@@ -327,57 +326,40 @@ export async function executeFastMwaSwap(params: {
       params.onStep?.('signing');
     }
 
-    // Silently check capabilities (2s cap) to detect wallets that omit solana:signTransactions
-    const caps = await Promise.race([
-      wallet.getCapabilities().catch(() => null),
-      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2_000)),
-    ]);
-
-    const supportsSignTransactions = !(
-      Array.isArray(caps?.features) &&
-      caps.features.length > 0 &&
-      !caps.features.includes(SolanaSignTransactions)
-    );
-
-    if (supportsSignTransactions) {
-      try {
-        // Primary fast path: wallet performs local Ed25519 signing (~50ms) with zero wallet RPC stall,
-        // then our Worker broadcasts & confirms directly via Helius RPC.
-        const signedRes = await wallet.signTransactions({
-          payloads: [txToSign.swapTransaction],
-        });
-        const rawSigned = signedRes.signed_payloads?.[0];
-        if (!rawSigned) {
-          throw new Error('Wallet returned no signed transaction.');
-        }
-        const normalizedSigned = normalizeBase64Payload(rawSigned);
-        const decodedBytes = Buffer.from(normalizedSigned, 'base64');
-        if (decodedBytes.length <= 64) {
-          throw new Error('Wallet returned an invalid signed transaction payload.');
-        }
-        const out = { signedTransactionBase64: normalizedSigned };
-        resolveEarly(out);
-        return out;
-      } catch (err) {
-        if (isUserCancellationError(err)) {
-          throw new Error('Swap cancelled in wallet.');
-        }
-        if (!isMethodUnsupportedError(err)) {
-          throw new Error(extractCleanMwaErrorMessage(err));
-        }
-        // Method unsupported: fall through to signAndSendTransactions below
+    // Always attempt signTransactions first (even if a wallet omits deprecated solana:signTransactions
+    // from getCapabilities().features) so signing is local (~50ms) and Worker broadcasts via Helius.
+    try {
+      const signedRes = await wallet.signTransactions({
+        payloads: [txToSign.swapTransaction],
+      });
+      const rawSigned = signedRes.signed_payloads?.[0];
+      if (!rawSigned) {
+        throw new Error('Wallet returned no signed transaction.');
       }
+      const normalizedSigned = normalizeBase64Payload(rawSigned);
+      const decodedBytes = Buffer.from(normalizedSigned, 'base64');
+      if (decodedBytes.length <= 64) {
+        throw new Error('Wallet returned an invalid signed transaction payload.');
+      }
+      const out = { signedTransactionBase64: normalizedSigned };
+      resolveEarly(out);
+      return out;
+    } catch (err) {
+      if (isUserCancellationError(err)) {
+        throw new Error('Swap cancelled in wallet.');
+      }
+      if (!isMethodUnsupportedError(err)) {
+        throw new Error(extractCleanMwaErrorMessage(err));
+      }
+      // Method unsupported (-32601): fall through to signAndSendTransactions below
     }
 
-    // Fallback path for wallets without solana:signTransactions support:
-    // Use safe confirmed min_context_slot without aggressive processed/skip_preflight flags.
+    // Fallback path for wallets that strictly reject signTransactions:
+    // Omit options (min_context_slot / commitment / skip_preflight) so the wallet's own RPC
+    // never rejects with MinContextSlotNotReached when behind Helius.
     try {
       const sendRes = await wallet.signAndSendTransactions({
         payloads: [txToSign.swapTransaction],
-        ...(typeof txToSign.safeMinContextSlot === 'number' &&
-        Number.isFinite(txToSign.safeMinContextSlot)
-          ? { options: { min_context_slot: Math.floor(txToSign.safeMinContextSlot) } }
-          : {}),
       });
       const rawSig = sendRes.signatures?.[0];
       if (!rawSig) {
