@@ -44,10 +44,11 @@ export async function buildJupiterSwapTx(params: {
       userPublicKey: params.userPublicKey,
       wrapAndUnwrapSol: true,
       dynamicComputeUnitLimit: true,
+      dynamicSlippage: true,
       prioritizationFeeLamports: {
         priorityLevelWithMaxLamports: {
-          maxLamports: 300_000,
-          priorityLevel: 'high',
+          maxLamports: 150_000,
+          priorityLevel: 'veryHigh',
         },
       },
     }),
@@ -89,7 +90,8 @@ function extractRpcErrorMessage(rpcError: { code?: number; message?: string; dat
 export async function sendSignedSolanaTransaction(
   signedTxBase64: string,
   primaryRpcUrl?: string
-): Promise<{ signature: string; rpcUsed: string }> {
+): Promise<{ signature: string; rpcUsed: string; elapsedMs: number }> {
+  const startedAt = Date.now();
   const endpoints = Array.from(
     new Set(
       [primaryRpcUrl?.trim(), 'https://api.mainnet-beta.solana.com'].filter(
@@ -115,9 +117,8 @@ export async function sendSignedSolanaTransaction(
             signedTxBase64,
             {
               encoding: 'base64',
-              skipPreflight: false,
-              preflightCommitment: 'confirmed',
-              maxRetries: 3,
+              skipPreflight: true,
+              maxRetries: 5,
             },
           ],
         }),
@@ -146,7 +147,11 @@ export async function sendSignedSolanaTransaction(
     }
 
     if (typeof json.result === 'string' && json.result.length > 20) {
-      return { signature: json.result, rpcUsed: label };
+      return {
+        signature: json.result,
+        rpcUsed: label,
+        elapsedMs: Date.now() - startedAt,
+      };
     }
 
     lastTransientError = `Unexpected RPC response from ${label}`;

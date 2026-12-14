@@ -382,21 +382,26 @@ function InterceptAppInner() {
     >
       <StatusBar style={isDark ? 'light' : 'dark'} />
 
-      {/* Header with BrandLogo, Theme Toggle & Wallet Pill */}
+      {/* Header with BrandLogo, Tour, Theme Toggle & Wallet Pill */}
       <View style={[styles.header, { backgroundColor: colors.bg }]}>
         <View style={styles.brandRow}>
-          <BrandLogo size={38} />
-          <View>
-            <Text style={[styles.brand, { color: colors.textPrimary }]}>Intercept</Text>
-            <Text style={[styles.brandSub, { color: colors.textMuted }]}>
-              Solana Long-Tail Guard
+          <BrandLogo size={34} />
+          <View style={{ flexShrink: 1 }}>
+            <Text style={[styles.brand, { color: colors.textPrimary }]} numberOfLines={1}>
+              Intercept
             </Text>
+            {!wallet ? (
+              <Text style={[styles.brandSub, { color: colors.textMuted }]} numberOfLines={1}>
+                Solana Long-Tail Guard
+              </Text>
+            ) : null}
           </View>
         </View>
 
         <View style={styles.headerActions}>
           <SpringPressable
             onPress={() => setTourVisible(true)}
+            hitSlop={6}
             style={[
               styles.themeBtn,
               { backgroundColor: colors.surface, borderColor: colors.border },
@@ -408,6 +413,7 @@ function InterceptAppInner() {
 
           <SpringPressable
             onPress={toggleTheme}
+            hitSlop={6}
             style={[
               styles.themeBtn,
               { backgroundColor: colors.surface, borderColor: colors.border },
@@ -585,41 +591,43 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: SPACING.md,
-    paddingVertical: 12,
-    gap: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    gap: 6,
   },
   brandRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 8,
+    flexShrink: 1,
   },
   brand: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '900',
     letterSpacing: -0.5,
   },
   brandSub: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '600',
     marginTop: -1,
   },
   headerActions: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 6,
+    flexShrink: 0,
   },
   themeBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     ...SHADOWS.card,
   },
   tourBtnText: {
-    fontSize: 17,
+    fontSize: 15,
     fontWeight: '900',
   },
   body: {

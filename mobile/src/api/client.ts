@@ -466,7 +466,7 @@ export async function fetchSwapTransaction(params: {
 
 export async function broadcastSignedSwapTx(
   signedTransactionBase64: string
-): Promise<{ signature: string; rpcUsed?: string }> {
+): Promise<{ signature: string; rpcUsed?: string; elapsedMs?: number }> {
   const res = await fetchWithTimeout(
     `${ACTIVE_API_BASE}/api/swap/send`,
     {
@@ -479,6 +479,7 @@ export async function broadcastSignedSwapTx(
   const data = (await res.json()) as {
     signature?: string;
     rpcUsed?: string;
+    elapsedMs?: number;
     error?: string;
   };
   if (!res.ok || !data.signature) {
@@ -487,6 +488,7 @@ export async function broadcastSignedSwapTx(
   return {
     signature: data.signature,
     rpcUsed: data.rpcUsed,
+    elapsedMs: data.elapsedMs,
   };
 }
 

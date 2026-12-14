@@ -14,7 +14,7 @@ interface Props {
 }
 
 export function WalletPill({ wallet, connecting, onConnect, onOpenDetails }: Props) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
 
   if (connecting) {
     return (
@@ -25,7 +25,7 @@ export function WalletPill({ wallet, connecting, onConnect, onOpenDetails }: Pro
         ]}
       >
         <ActivityIndicator size="small" color={colors.tangerine} />
-        <Text style={[styles.loadingText, { color: colors.textSecondary }]}>
+        <Text style={[styles.loadingText, { color: colors.textSecondary }]} numberOfLines={1}>
           Connecting…
         </Text>
       </View>
@@ -33,9 +33,14 @@ export function WalletPill({ wallet, connecting, onConnect, onOpenDetails }: Pro
   }
 
   if (wallet) {
+    const label =
+      wallet.solBalance !== null
+        ? `${wallet.solBalance.toFixed(2)} SOL`
+        : shortenAddress(wallet.publicKey, 3);
     return (
       <SpringPressable
         onPress={onOpenDetails}
+        hitSlop={6}
         style={[
           styles.pill,
           {
@@ -45,16 +50,9 @@ export function WalletPill({ wallet, connecting, onConnect, onOpenDetails }: Pro
         ]}
       >
         <View style={[styles.liveDot, { backgroundColor: colors.safe }]} />
-        <Text style={[styles.addrText, { color: colors.textPrimary }]}>
-          {shortenAddress(wallet.publicKey, 3)}
+        <Text style={[styles.addrText, { color: colors.textPrimary }]} numberOfLines={1}>
+          {label}
         </Text>
-        {wallet.solBalance !== null ? (
-          <View style={[styles.balBadge, { backgroundColor: colors.surfaceSoft }]}>
-            <Text style={[styles.balText, { color: colors.textPrimary }]}>
-              {wallet.solBalance.toFixed(2)} SOL
-            </Text>
-          </View>
-        ) : null}
         <Text style={[styles.chevron, { color: colors.textMuted }]}>▾</Text>
       </SpringPressable>
     );
@@ -63,6 +61,7 @@ export function WalletPill({ wallet, connecting, onConnect, onOpenDetails }: Pro
   return (
     <SpringPressable
       onPress={onConnect}
+      hitSlop={6}
       style={[
         styles.pill,
         {
@@ -71,7 +70,7 @@ export function WalletPill({ wallet, connecting, onConnect, onOpenDetails }: Pro
         },
       ]}
     >
-      <Text style={[styles.connectText, { color: colors.textInverse }]}>
+      <Text style={[styles.connectText, { color: colors.textInverse }]} numberOfLines={1}>
         Connect Wallet
       </Text>
     </SpringPressable>
@@ -80,19 +79,19 @@ export function WalletPill({ wallet, connecting, onConnect, onOpenDetails }: Pro
 
 const styles = StyleSheet.create({
   pill: {
-    minHeight: 44,
+    minHeight: 36,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 7,
-    paddingHorizontal: 14,
-    paddingVertical: 9,
+    gap: 5,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
     borderRadius: RADIUS.pill,
     borderWidth: 1,
     ...SHADOWS.card,
   },
   liveDot: {
-    width: 8,
-    height: 8,
+    width: 7,
+    height: 7,
     borderRadius: 4,
   },
   loadingText: {
@@ -102,19 +101,10 @@ const styles = StyleSheet.create({
   addrText: {
     fontSize: 12,
     fontWeight: '800',
-  },
-  balBadge: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: RADIUS.pill,
-  },
-  balText: {
-    fontSize: 11,
-    fontWeight: '800',
     fontVariant: ['tabular-nums'],
   },
   chevron: {
-    fontSize: 11,
+    fontSize: 10,
     fontWeight: '900',
   },
   connectText: {

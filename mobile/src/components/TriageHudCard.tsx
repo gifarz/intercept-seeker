@@ -29,7 +29,7 @@ interface Props {
   onSwapSuccess?: () => void;
 }
 
-const SWAP_AMOUNTS_SOL = [0.01, 0.05, 0.1] as const;
+const SWAP_AMOUNTS_SOL = [0.005, 0.01, 0.05] as const;
 
 function fmtUsd(val: number | null): string {
   if (val === null || !Number.isFinite(val)) return 'N/A';
@@ -67,7 +67,7 @@ export function TriageHudCard({
   onSwapSuccess,
 }: Props) {
   const { colors, isDark } = useTheme();
-  const [selectedSol, setSelectedSol] = useState<number>(0.01);
+  const [selectedSol, setSelectedSol] = useState<number>(0.005);
   const [swapping, setSwapping] = useState(false);
   const [swapStep, setSwapStep] = useState<'quoting' | 'building' | 'signing' | 'broadcasting' | null>(null);
   const [arming, setArming] = useState(false);
@@ -109,11 +109,11 @@ export function TriageHudCard({
         outputMint: report.tokenAddress,
         amountLamports: lamports,
         userPublicKey: activeWallet.publicKey,
-        slippageBps: 200,
+        slippageBps: 300,
         onStep: (s) => setSwapStep(s),
       });
 
-      const { signature } = await signAndSendSwapTransaction({
+      const { signature, rpcUsed, elapsedMs } = await signAndSendSwapTransaction({
         swapTransactionBase64: swapTransaction,
         authToken: activeWallet.authToken,
         onStep: (s) => setSwapStep(s),
@@ -122,9 +122,15 @@ export function TriageHudCard({
       setLastTxSig(signature);
       onSwapSuccess?.();
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      const relayNote =
+        rpcUsed && typeof elapsedMs === 'number'
+          ? `\nRelay: ${rpcUsed} (${elapsedMs}ms)`
+          : rpcUsed
+            ? `\nRelay: ${rpcUsed}`
+            : '';
       Alert.alert(
         'Swap Sent',
-        `Bought $${report.symbol} with ${selectedSol} SOL.\nSignature: ${shortenAddress(signature, 6)}`,
+        `Bought $${report.symbol} with ${selectedSol} SOL.\nSignature: ${shortenAddress(signature, 6)}${relayNote}`,
         [
           {
             text: 'View on Solscan',

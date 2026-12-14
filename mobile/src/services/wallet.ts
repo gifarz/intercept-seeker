@@ -158,7 +158,7 @@ export async function signAndSendSwapTransaction(params: {
   swapTransactionBase64: string;
   authToken?: string;
   onStep?: (step: 'signing' | 'broadcasting') => void;
-}): Promise<{ signature: string; rpcUsed?: string }> {
+}): Promise<{ signature: string; rpcUsed?: string; elapsedMs?: number }> {
   params.onStep?.('signing');
   const signResult = await signSwapTransaction({
     swapTransactionBase64: params.swapTransactionBase64,

@@ -237,6 +237,7 @@ export default {
           return jsonResponse({
             signature: sent.signature,
             rpcUsed: sent.rpcUsed,
+            elapsedMs: sent.elapsedMs,
             explorerUrl: `https://solscan.io/tx/${sent.signature}`,
           });
         } catch (err) {
