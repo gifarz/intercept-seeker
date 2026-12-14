@@ -17,6 +17,7 @@ import {
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { fetchTriageReport } from './src/api/client';
+import { AppTourModal, hasSeenAppTour } from './src/components/AppTourModal';
 import { BrandLogo } from './src/components/BrandLogo';
 import {
   GuardIcon,
@@ -98,6 +99,7 @@ function InterceptAppInner() {
   const [wallet, setWallet] = useState<WalletSession | null>(null);
   const [connectingWallet, setConnectingWallet] = useState(false);
   const [walletModalVisible, setWalletModalVisible] = useState(false);
+  const [tourVisible, setTourVisible] = useState(false);
   const [guards, setGuards] = useState<LiquidityGuard[]>([]);
 
   const [walletProfile, setWalletProfile] = useState<WalletProfileReport | null>(null);
@@ -225,6 +227,10 @@ function InterceptAppInner() {
   // Android Hardware Back / System Edge-Swipe Back
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (tourVisible) {
+        setTourVisible(false);
+        return true;
+      }
       if (walletModalVisible) {
         setWalletModalVisible(false);
         return true;
@@ -390,6 +396,17 @@ function InterceptAppInner() {
 
         <View style={styles.headerActions}>
           <SpringPressable
+            onPress={() => setTourVisible(true)}
+            style={[
+              styles.themeBtn,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+            accessibilityLabel="Open interactive app tour"
+          >
+            <Text style={[styles.tourBtnText, { color: colors.textPrimary }]}>?</Text>
+          </SpringPressable>
+
+          <SpringPressable
             onPress={toggleTheme}
             style={[
               styles.themeBtn,
@@ -527,8 +544,25 @@ function InterceptAppInner() {
         onDisconnect={handleDisconnectWallet}
       />
 
+      {/* Interactive First-Run & Replayable App Tour */}
+      <AppTourModal
+        visible={tourVisible}
+        onClose={() => setTourVisible(false)}
+      />
+
       {/* Initial Animated Launch Splash */}
-      {showSplash ? <LaunchSplash onFinish={() => setShowSplash(false)} /> : null}
+      {showSplash ? (
+        <LaunchSplash
+          onFinish={() => {
+            setShowSplash(false);
+            hasSeenAppTour().then((seen) => {
+              if (!seen) {
+                setTimeout(() => setTourVisible(true), 350);
+              }
+            });
+          }}
+        />
+      ) : null}
     </SafeAreaView>
   );
 }
@@ -583,6 +617,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     ...SHADOWS.card,
+  },
+  tourBtnText: {
+    fontSize: 17,
+    fontWeight: '900',
   },
   body: {
     flex: 1,

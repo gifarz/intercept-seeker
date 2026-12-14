@@ -69,6 +69,7 @@ export function TriageHudCard({
   const { colors, isDark } = useTheme();
   const [selectedSol, setSelectedSol] = useState<number>(0.01);
   const [swapping, setSwapping] = useState(false);
+  const [swapStep, setSwapStep] = useState<'quoting' | 'building' | 'signing' | 'broadcasting' | null>(null);
   const [arming, setArming] = useState(false);
   const [lastTxSig, setLastTxSig] = useState<string | null>(null);
   const [guardArmed, setGuardArmed] = useState(false);
@@ -98,21 +99,10 @@ export function TriageHudCard({
             label: 'DANGER',
           };
 
-  const handleQuickSwap = async () => {
+  const executeSwapFlow = async (activeWallet: WalletSession) => {
     try {
-      await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      let activeWallet = wallet;
-      if (!activeWallet) {
-        activeWallet = await onConnectWallet();
-        if (!activeWallet) return;
-      }
-
-      if (report.tokenAddress === WSOL_MINT) {
-        Alert.alert('Same Asset', 'Token is already Wrapped SOL.');
-        return;
-      }
-
       setSwapping(true);
+      setSwapStep('quoting');
       const lamports = Math.round(selectedSol * 1_000_000_000).toString();
       const { swapTransaction } = await fetchSwapTransaction({
         inputMint: WSOL_MINT,
@@ -120,19 +110,28 @@ export function TriageHudCard({
         amountLamports: lamports,
         userPublicKey: activeWallet.publicKey,
         slippageBps: 200,
+        onStep: (s) => setSwapStep(s),
       });
 
-      const signature = await signAndSendSwapTransaction({
+      const { signature } = await signAndSendSwapTransaction({
         swapTransactionBase64: swapTransaction,
         authToken: activeWallet.authToken,
+        onStep: (s) => setSwapStep(s),
       });
 
       setLastTxSig(signature);
       onSwapSuccess?.();
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Alert.alert(
-        'Swap Sent via MWA',
-        `Bought $${report.symbol} with ${selectedSol} SOL.\nSignature: ${shortenAddress(signature, 6)}`
+        'Swap Sent',
+        `Bought $${report.symbol} with ${selectedSol} SOL.\nSignature: ${shortenAddress(signature, 6)}`,
+        [
+          {
+            text: 'View on Solscan',
+            onPress: () => Linking.openURL(`https://solscan.io/tx/${signature}`),
+          },
+          { text: 'Done', style: 'cancel' },
+        ]
       );
     } catch (err) {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
@@ -140,7 +139,39 @@ export function TriageHudCard({
       Alert.alert('Swap Error', msg);
     } finally {
       setSwapping(false);
+      setSwapStep(null);
     }
+  };
+
+  const handleQuickSwap = async () => {
+    await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    let activeWallet = wallet;
+    if (!activeWallet) {
+      activeWallet = await onConnectWallet();
+      if (!activeWallet) return;
+    }
+
+    if (report.tokenAddress === WSOL_MINT) {
+      Alert.alert('Same Asset', 'Token is already Wrapped SOL.');
+      return;
+    }
+
+    if (
+      activeWallet.solBalance !== null &&
+      activeWallet.solBalance < selectedSol + 0.0025
+    ) {
+      Alert.alert(
+        'Low SOL for Fees & Rent',
+        `Your wallet holds ${activeWallet.solBalance.toFixed(4)} SOL. Swapping ${selectedSol} SOL into an SPL token requires ~0.0025 SOL extra for token account rent and priority fees.`,
+        [
+          { text: 'Cancel', style: 'cancel' },
+          { text: 'Try Anyway', onPress: () => executeSwapFlow(activeWallet!) },
+        ]
+      );
+      return;
+    }
+
+    await executeSwapFlow(activeWallet);
   };
 
   const handleArmGuard = async () => {
@@ -278,11 +309,16 @@ export function TriageHudCard({
         </View>
       </FadeSlideIn>
 
-      {/* SOFT METRIC TILES */}
+      {/* CLEAN MONOCHROME METRIC TILES */}
       <FadeSlideIn delay={80}>
         <View style={styles.metricsGrid}>
-          <View style={[styles.metricCard, { backgroundColor: colors.geckoSoft }]}>
-            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+          <View
+            style={[
+              styles.metricCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.metricLabel, { color: colors.textMuted }]}>
               Pool Liquidity
             </Text>
             <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
@@ -295,8 +331,13 @@ export function TriageHudCard({
             </Text>
           </View>
 
-          <View style={[styles.metricCard, { backgroundColor: colors.skySoft }]}>
-            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+          <View
+            style={[
+              styles.metricCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.metricLabel, { color: colors.textMuted }]}>
               Valuation (FDV)
             </Text>
             <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
@@ -309,8 +350,13 @@ export function TriageHudCard({
             </Text>
           </View>
 
-          <View style={[styles.metricCard, { backgroundColor: colors.sunSoft }]}>
-            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+          <View
+            style={[
+              styles.metricCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.metricLabel, { color: colors.textMuted }]}>
               Top-10 Holders
             </Text>
             <Text
@@ -333,8 +379,13 @@ export function TriageHudCard({
             </Text>
           </View>
 
-          <View style={[styles.metricCard, { backgroundColor: colors.lavenderSoft }]}>
-            <Text style={[styles.metricLabel, { color: colors.textSecondary }]}>
+          <View
+            style={[
+              styles.metricCard,
+              { backgroundColor: colors.surface, borderColor: colors.border },
+            ]}
+          >
+            <Text style={[styles.metricLabel, { color: colors.textMuted }]}>
               1h Orderflow
             </Text>
             <Text style={[styles.metricValue, { color: colors.textPrimary }]}>
@@ -343,14 +394,15 @@ export function TriageHudCard({
             <View
               style={[
                 styles.flowBarTrack,
-                { backgroundColor: isDark ? 'rgba(155, 135, 255, 0.22)' : 'rgba(123, 97, 255, 0.18)' },
+                { backgroundColor: colors.surfaceSoft },
               ]}
             >
               <View
                 style={[
                   styles.flowBarFill,
                   {
-                    backgroundColor: colors.lavender,
+                    backgroundColor:
+                      report.buyPressure1hPct >= 50 ? colors.safe : colors.danger,
                     width: `${Math.max(8, Math.min(92, report.buyPressure1hPct))}%`,
                   },
                 ]}
@@ -379,18 +431,24 @@ export function TriageHudCard({
           </Text>
           <View style={styles.slipRow}>
             {report.slippageTiers.map((tier) => {
-              const palette =
+              const impactColor =
                 tier.severity === 'high'
-                  ? { color: colors.danger, bg: colors.dangerBg }
+                  ? colors.danger
                   : tier.severity === 'medium'
-                    ? { color: colors.caution, bg: colors.cautionBg }
-                    : { color: colors.safe, bg: colors.safeBg };
+                    ? colors.caution
+                    : colors.safe;
               return (
-                <View key={tier.tradeUsd} style={[styles.slipTile, { backgroundColor: palette.bg }]}>
-                  <Text style={[styles.slipSize, { color: colors.textSecondary }]}>
+                <View
+                  key={tier.tradeUsd}
+                  style={[
+                    styles.slipTile,
+                    { backgroundColor: colors.surfaceSoft, borderColor: colors.border, borderWidth: 1 },
+                  ]}
+                >
+                  <Text style={[styles.slipSize, { color: colors.textMuted }]}>
                     ${tier.tradeUsd}
                   </Text>
-                  <Text style={[styles.slipImpact, { color: palette.color }]}>
+                  <Text style={[styles.slipImpact, { color: impactColor }]}>
                     {tier.priceImpactPct}%
                   </Text>
                 </View>
@@ -477,7 +535,7 @@ export function TriageHudCard({
                         {fmtUsd(w.volumeUsd)} swap on {report.primaryPool.dexName}
                       </Text>
                     </View>
-                    <Text style={[styles.whaleLink, { color: colors.lavender }]}>
+                    <Text style={[styles.whaleLink, { color: colors.tangerine }]}>
                       PnL →
                     </Text>
                   </SpringPressable>
@@ -494,8 +552,8 @@ export function TriageHudCard({
           style={[
             styles.card,
             {
-              backgroundColor: colors.surfaceTint,
-              borderColor: isDark ? '#422C1D' : '#F7DFC6',
+              backgroundColor: colors.surface,
+              borderColor: colors.border,
             },
           ]}
         >
@@ -543,11 +601,24 @@ export function TriageHudCard({
               style={[
                 styles.primaryCta,
                 { backgroundColor: colors.tangerine },
-                swapping && { opacity: 0.65 },
+                swapping && { opacity: 0.8 },
               ]}
             >
               {swapping ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
+                <View style={styles.swappingRow}>
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                  <Text style={styles.primaryCtaText}>
+                    {swapStep === 'quoting'
+                      ? 'Quoting…'
+                      : swapStep === 'building'
+                        ? 'Building Tx…'
+                        : swapStep === 'signing'
+                          ? 'Approve in Wallet…'
+                          : swapStep === 'broadcasting'
+                            ? 'Sending Tx…'
+                            : 'Swapping…'}
+                  </Text>
+                </View>
               ) : (
                 <Text style={styles.primaryCtaText}>
                   {wallet ? `Swap ${selectedSol} SOL` : `Connect & Swap ${selectedSol} SOL`}
@@ -742,8 +813,10 @@ const styles = StyleSheet.create({
   metricCard: {
     width: '48.4%',
     borderRadius: RADIUS.lg,
-    padding: 16,
+    borderWidth: 1,
+    padding: 15,
     gap: 4,
+    ...SHADOWS.card,
   },
   metricLabel: {
     fontSize: 12,
@@ -900,6 +973,12 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 13,
     fontWeight: '900',
+  },
+  swappingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
   },
   guardCta: {
     flex: 1,

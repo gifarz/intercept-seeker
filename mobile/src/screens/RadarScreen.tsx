@@ -10,7 +10,6 @@ import {
 import { fetchRadarPools } from '../api/client';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
 import {
-  BreathingOrb,
   FadeSlideIn,
   RadarSkeleton,
   SpringPressable,
@@ -31,7 +30,7 @@ function fmtUsd(val: number): string {
 }
 
 export function RadarScreen({ onSelectToken }: Props) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
   const [recipe, setRecipe] = useState<RadarRecipeId>('fresh_organic');
   const [data, setData] = useState<RadarResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,27 +40,10 @@ export function RadarScreen({ onSelectToken }: Props) {
   const recipes: Array<{
     id: RadarRecipeId;
     label: string;
-    tint: string;
-    activeText: string;
   }> = [
-    {
-      id: 'fresh_organic',
-      label: 'Fresh <48h',
-      tint: colors.tangerineSoft,
-      activeText: isDark ? '#FFA56B' : '#B84E0A',
-    },
-    {
-      id: 'high_liq_movers',
-      label: 'Deep Movers',
-      tint: colors.geckoSoft,
-      activeText: isDark ? '#A6E378' : '#346918',
-    },
-    {
-      id: 'dip_reversals',
-      label: 'Dip Reversals',
-      tint: colors.lavenderSoft,
-      activeText: isDark ? '#BDB0FF' : '#4E35CC',
-    },
+    { id: 'fresh_organic', label: 'Fresh <48h' },
+    { id: 'high_liq_movers', label: 'Deep Movers' },
+    { id: 'dip_reversals', label: 'Dip Reversals' },
   ];
 
   const load = async (targetRecipe: RadarRecipeId, isRefresh = false) => {
@@ -109,19 +91,16 @@ export function RadarScreen({ onSelectToken }: Props) {
           ]}
         >
           <View style={{ flex: 1, gap: 4 }}>
+            <Text style={[styles.kicker, { color: colors.textMuted }]}>
+              SOLANA DISCOVERY
+            </Text>
             <Text style={[styles.title, { color: colors.textPrimary }]}>
               Megafilter Radar
             </Text>
             <Text style={[styles.subtitle, { color: colors.textSecondary }]}>
-              Curated Solana long-tail pools. Tap any card to run instant Clone Shield triage.
+              Curated long-tail pools. Tap any row to run instant Clone Shield triage.
             </Text>
           </View>
-          <BreathingOrb
-            size={58}
-            color={colors.sun}
-            ringColor={isDark ? '#3B3014' : '#FFF0B8'}
-            mood="happy"
-          />
         </View>
       </FadeSlideIn>
 
@@ -135,15 +114,15 @@ export function RadarScreen({ onSelectToken }: Props) {
               style={[
                 styles.recipePill,
                 {
-                  backgroundColor: active ? r.tint : colors.surface,
-                  borderColor: active ? 'transparent' : colors.border,
+                  backgroundColor: active ? colors.textPrimary : colors.surface,
+                  borderColor: active ? colors.textPrimary : colors.border,
                 },
               ]}
             >
               <Text
                 style={[
                   styles.recipeText,
-                  { color: active ? r.activeText : colors.textSecondary },
+                  { color: active ? colors.textInverse : colors.textSecondary },
                 ]}
               >
                 {r.label}
@@ -237,6 +216,11 @@ const styles = StyleSheet.create({
     padding: SPACING.lg,
     borderWidth: 1,
     ...SHADOWS.card,
+  },
+  kicker: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
   },
   title: {
     fontSize: 22,

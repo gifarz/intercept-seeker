@@ -39,8 +39,8 @@ export function WalletPill({ wallet, connecting, onConnect, onOpenDetails }: Pro
         style={[
           styles.pill,
           {
-            backgroundColor: colors.safeBg,
-            borderColor: isDark ? '#24523E' : '#BEEAD5',
+            backgroundColor: colors.surface,
+            borderColor: colors.borderStrong,
           },
         ]}
       >
@@ -49,13 +49,13 @@ export function WalletPill({ wallet, connecting, onConnect, onOpenDetails }: Pro
           {shortenAddress(wallet.publicKey, 3)}
         </Text>
         {wallet.solBalance !== null ? (
-          <View style={[styles.balBadge, { backgroundColor: colors.surface }]}>
-            <Text style={[styles.balText, { color: colors.safe }]}>
+          <View style={[styles.balBadge, { backgroundColor: colors.surfaceSoft }]}>
+            <Text style={[styles.balText, { color: colors.textPrimary }]}>
               {wallet.solBalance.toFixed(2)} SOL
             </Text>
           </View>
         ) : null}
-        <Text style={[styles.chevron, { color: colors.safe }]}>▾</Text>
+        <Text style={[styles.chevron, { color: colors.textMuted }]}>▾</Text>
       </SpringPressable>
     );
   }

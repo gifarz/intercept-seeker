@@ -3,7 +3,7 @@ import type { ExpoConfig } from 'expo/config';
 const config: ExpoConfig = {
   name: 'Intercept',
   slug: 'intercept-seeker',
-  version: '1.4.1',
+  version: '1.5.0',
   orientation: 'portrait',
   scheme: 'intercept',
   userInterfaceStyle: 'automatic',
@@ -14,14 +14,14 @@ const config: ExpoConfig = {
   splash: {
     image: './assets/splash.png',
     resizeMode: 'contain',
-    backgroundColor: '#FAF6F0',
+    backgroundColor: '#F8F8F7',
   },
   android: {
     package: 'com.intercept.seeker',
-    versionCode: 6,
+    versionCode: 7,
     adaptiveIcon: {
       foregroundImage: './assets/adaptive-icon.png',
-      backgroundColor: '#FAF6F0',
+      backgroundColor: '#F8F8F7',
     },
     permissions: [
       'android.permission.INTERNET',
@@ -40,7 +40,7 @@ const config: ExpoConfig = {
     [
       'expo-notifications',
       {
-        color: '#F47D31',
+        color: '#EA580C',
       },
     ],
   ],

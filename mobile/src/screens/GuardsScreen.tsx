@@ -8,9 +8,10 @@ import {
   Text,
   View,
 } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 import { checkGuardsLive } from '../api/client';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
-import { BreathingOrb, FadeSlideIn, SpringPressable } from '../components/Motion';
+import { FadeSlideIn, SpringPressable } from '../components/Motion';
 import { TokenAvatar } from '../components/TokenAvatar';
 import { sendGuardAlertNotification } from '../services/guard';
 import { RADIUS, SHADOWS, SPACING } from '../theme';
@@ -192,12 +193,28 @@ export function GuardsScreen({
               { backgroundColor: colors.surface, borderColor: colors.border },
             ]}
           >
-            <BreathingOrb
-              size={78}
-              color={colors.lavender}
-              ringColor={colors.lavenderSoft}
-              mood="calm"
-            />
+            <View
+              style={[
+                styles.emptyEmblem,
+                { backgroundColor: colors.surfaceSoft, borderColor: colors.border },
+              ]}
+            >
+              <Svg width={28} height={28} viewBox="0 0 24 24" fill="none">
+                <Path
+                  d="M12 2.8L19.2 5.6V11.3C19.2 15.9 16.1 19.6 12 21.2C7.9 19.6 4.8 15.9 4.8 11.3V5.6L12 2.8Z"
+                  stroke={colors.textPrimary}
+                  strokeWidth="1.9"
+                  strokeLinejoin="round"
+                />
+                <Path
+                  d="M9.2 12.1L11.2 14.1L15.1 10.2"
+                  stroke={colors.tangerine}
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </Svg>
+            </View>
             <Text style={[styles.emptyTitle, { color: colors.textPrimary }]}>
               No guards armed yet
             </Text>
@@ -222,7 +239,7 @@ export function GuardsScreen({
               ? { color: colors.danger, bg: colors.dangerBg, label: 'LP ALERT' }
               : g.status === 'TRIGGERED_TP'
                 ? { color: colors.safe, bg: colors.safeBg, label: 'PROFIT HIT' }
-                : { color: colors.geckoLime, bg: colors.geckoSoft, label: 'WATCHING' };
+                : { color: colors.safe, bg: colors.surfaceSoft, label: 'WATCHING' };
 
           return (
             <FadeSlideIn key={g.id} delay={index * 60}>
@@ -383,6 +400,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     ...SHADOWS.card,
+  },
+  emptyEmblem: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   emptyTitle: {
     fontSize: 17,

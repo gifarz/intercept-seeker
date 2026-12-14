@@ -9,6 +9,7 @@ import {
   VersionedTransaction,
 } from '@solana/web3.js';
 import { Buffer } from 'buffer';
+import { broadcastSignedSwapTx } from '../api/client';
 import { API_BASE_URL, APP_IDENTITY, SOLANA_RPC_URL } from '../config';
 import type { WalletSession } from '../types';
 
@@ -88,30 +89,92 @@ export async function disconnectMobileWallet(authToken: string): Promise<void> {
   }
 }
 
-export async function signAndSendSwapTransaction(params: {
+async function authorizeInSession(
+  wallet: Web3MobileWallet,
+  authToken?: string
+) {
+  try {
+    return await wallet.authorize({
+      chain: 'solana:mainnet',
+      identity: APP_IDENTITY,
+      auth_token: authToken,
+    });
+  } catch {
+    if (!authToken) throw new Error('Wallet authorization failed.');
+    return wallet.authorize({
+      chain: 'solana:mainnet',
+      identity: APP_IDENTITY,
+    });
+  }
+}
+
+export async function signSwapTransaction(params: {
   swapTransactionBase64: string;
   authToken?: string;
-}): Promise<string> {
+}): Promise<{ signedTransactionBase64?: string; directSignature?: string }> {
   const txBytes = Buffer.from(params.swapTransactionBase64, 'base64');
   const versionedTx = VersionedTransaction.deserialize(txBytes);
 
-  const signatures = await transact(async (wallet: Web3MobileWallet) => {
-    await wallet.authorize({
-      chain: 'solana:mainnet',
-      identity: APP_IDENTITY,
-      auth_token: params.authToken,
-    });
+  const txPromise = transact(async (wallet: Web3MobileWallet) => {
+    await authorizeInSession(wallet, params.authToken);
 
-    return wallet.signAndSendTransactions({
-      transactions: [versionedTx],
-    });
+    try {
+      const signedTxs = await wallet.signTransactions({
+        transactions: [versionedTx],
+      });
+      const signed = signedTxs[0];
+      if (!signed) {
+        throw new Error('Wallet returned no signed transaction.');
+      }
+      return {
+        signedTransactionBase64: Buffer.from(signed.serialize()).toString('base64'),
+      };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message.toLowerCase() : '';
+      // Fall back to signAndSendTransactions only when wallet lacks signTransactions support
+      if (msg.includes('not supported') || msg.includes('unsupported') || msg.includes('method not found')) {
+        const signatures = await wallet.signAndSendTransactions({
+          transactions: [versionedTx],
+        });
+        const sig = signatures[0];
+        if (!sig) throw new Error('Wallet did not return a transaction signature.');
+        return { directSignature: sig };
+      }
+      throw err;
+    }
   });
 
-  const sig = signatures[0];
-  if (!sig) {
-    throw new Error('Wallet did not return a transaction signature.');
+  const timeoutPromise = new Promise<never>((_, reject) =>
+    setTimeout(
+      () => reject(new Error('Wallet approval timed out after 60s. Please retry in your wallet.')),
+      60_000
+    )
+  );
+
+  return Promise.race([txPromise, timeoutPromise]);
+}
+
+export async function signAndSendSwapTransaction(params: {
+  swapTransactionBase64: string;
+  authToken?: string;
+  onStep?: (step: 'signing' | 'broadcasting') => void;
+}): Promise<{ signature: string; rpcUsed?: string }> {
+  params.onStep?.('signing');
+  const signResult = await signSwapTransaction({
+    swapTransactionBase64: params.swapTransactionBase64,
+    authToken: params.authToken,
+  });
+
+  if (signResult.directSignature) {
+    return { signature: signResult.directSignature, rpcUsed: 'wallet' };
   }
-  return sig;
+
+  if (!signResult.signedTransactionBase64) {
+    throw new Error('No signed transaction received from wallet.');
+  }
+
+  params.onStep?.('broadcasting');
+  return broadcastSignedSwapTx(signResult.signedTransactionBase64);
 }
 
 export function shortenAddress(address: string, chars = 4): string {

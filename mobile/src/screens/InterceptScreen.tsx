@@ -56,13 +56,6 @@ export function InterceptScreen({
   const [inputText, setInputText] = useState('');
   const [clipboardCandidate, setClipboardCandidate] = useState<string | null>(null);
 
-  const presetColors = [
-    { bg: colors.tangerineSoft, text: isDark ? '#FFA56B' : '#B84E0A' },
-    { bg: colors.sunSoft, text: isDark ? '#FFD86B' : '#9A6B00' },
-    { bg: colors.geckoSoft, text: isDark ? '#A6E378' : '#346918' },
-    { bg: colors.lavenderSoft, text: isDark ? '#BDB0FF' : '#4E35CC' },
-  ];
-
   const checkClipboard = async () => {
     try {
       const content = await Clipboard.getStringAsync();
@@ -108,8 +101,8 @@ export function InterceptScreen({
               style={[
                 styles.clipboardBanner,
                 {
-                  backgroundColor: colors.geckoSoft,
-                  borderColor: isDark ? '#2B4423' : '#CFE8BE',
+                  backgroundColor: colors.surface,
+                  borderColor: colors.borderStrong,
                 },
               ]}
               onPress={() => {
@@ -118,12 +111,12 @@ export function InterceptScreen({
                 onRunTriage(clipboardCandidate);
               }}
             >
-              <View style={[styles.clipBadge, { backgroundColor: colors.geckoLime }]}>
-                <Text style={styles.clipBadgeText}>NEW</Text>
+              <View style={[styles.clipBadge, { backgroundColor: colors.safeBg }]}>
+                <Text style={[styles.clipBadgeText, { color: colors.safe }]}>CLIPBOARD</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.clipTitle, { color: colors.textPrimary }]}>
-                  Found {clipboardPreview.sourceApp} link on clipboard
+                  Found {clipboardPreview.sourceApp} link
                 </Text>
                 <Text
                   style={[styles.clipValue, { color: colors.textSecondary }]}
@@ -132,12 +125,7 @@ export function InterceptScreen({
                   {clipboardPreview.value}
                 </Text>
               </View>
-              <Text
-                style={[
-                  styles.clipAction,
-                  { color: isDark ? '#A6E378' : '#346918' },
-                ]}
-              >
+              <Text style={[styles.clipAction, { color: colors.tangerine }]}>
                 Inspect →
               </Text>
             </SpringPressable>
@@ -192,27 +180,31 @@ export function InterceptScreen({
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.presetRow}
             >
-              {QUICK_PRESETS.map((preset, idx) => {
-                const tone = presetColors[idx % presetColors.length];
-                return (
-                  <SpringPressable
-                    key={preset.label}
-                    style={[styles.presetChip, { backgroundColor: tone.bg }]}
-                    onPress={() => {
-                      setInputText(preset.input);
-                      onRunTriage(preset.input);
-                    }}
-                  >
-                    <TokenAvatar uri={preset.imageUrl} symbol={preset.label} size={22} />
-                    <Text style={[styles.presetLabel, { color: tone.text }]}>
-                      {preset.label}
-                    </Text>
-                    <Text style={[styles.presetHint, { color: colors.textSecondary }]}>
-                      {preset.hint}
-                    </Text>
-                  </SpringPressable>
-                );
-              })}
+              {QUICK_PRESETS.map((preset) => (
+                <SpringPressable
+                  key={preset.label}
+                  style={[
+                    styles.presetChip,
+                    {
+                      backgroundColor: colors.surfaceSoft,
+                      borderColor: colors.border,
+                      borderWidth: 1,
+                    },
+                  ]}
+                  onPress={() => {
+                    setInputText(preset.input);
+                    onRunTriage(preset.input);
+                  }}
+                >
+                  <TokenAvatar uri={preset.imageUrl} symbol={preset.label} size={22} />
+                  <Text style={[styles.presetLabel, { color: colors.textPrimary }]}>
+                    {preset.label}
+                  </Text>
+                  <Text style={[styles.presetHint, { color: colors.textMuted }]}>
+                    {preset.hint}
+                  </Text>
+                </SpringPressable>
+              ))}
             </ScrollView>
           </View>
         </FadeSlideIn>
@@ -298,34 +290,29 @@ export function InterceptScreen({
             >
               <View style={styles.welcomeTop}>
                 <View style={{ flex: 1, gap: 6 }}>
-                  <View
-                    style={[styles.welcomePill, { backgroundColor: colors.tangerineSoft }]}
-                  >
-                    <Text style={[styles.welcomePillText, { color: colors.tangerine }]}>
-                      ANDROID SHARE SHEET
-                    </Text>
-                  </View>
+                  <Text style={[styles.welcomeKicker, { color: colors.tangerine }]}>
+                    ANDROID SHARE SHEET
+                  </Text>
                   <Text style={[styles.welcomeTitle, { color: colors.textPrimary }]}>
-                    Calm clarity before every Solana swap
+                    Verify liquidity &amp; exit depth before every swap
                   </Text>
                   <Text style={[styles.welcomeSub, { color: colors.textSecondary }]}>
-                    Share any token from X or Telegram directly to Intercept.
+                    Share any token from X or Telegram directly into Intercept.
                   </Text>
                 </View>
-                <BreathingOrb
-                  size={82}
-                  color={colors.tangerine}
-                  ringColor={isDark ? '#3B2518' : '#FFE0C2'}
-                  mood="happy"
-                />
               </View>
 
               <View style={styles.stepsStack}>
-                <View style={[styles.stepRow, { backgroundColor: colors.bg }]}>
+                <View
+                  style={[
+                    styles.stepRow,
+                    { backgroundColor: colors.surfaceSoft, borderColor: colors.border, borderWidth: 1 },
+                  ]}
+                >
                   <View
-                    style={[styles.stepBadge, { backgroundColor: colors.tangerineSoft }]}
+                    style={[styles.stepBadge, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}
                   >
-                    <Text style={[styles.stepNum, { color: colors.tangerine }]}>1</Text>
+                    <Text style={[styles.stepNum, { color: colors.textPrimary }]}>1</Text>
                   </View>
                   <Text style={[styles.stepText, { color: colors.textSecondary }]}>
                     Highlight a CA, $TICKER, or DEX link in Telegram or X and tap{' '}
@@ -336,24 +323,36 @@ export function InterceptScreen({
                   </Text>
                 </View>
 
-                <View style={[styles.stepRow, { backgroundColor: colors.bg }]}>
-                  <View style={[styles.stepBadge, { backgroundColor: colors.geckoSoft }]}>
-                    <Text style={[styles.stepNum, { color: colors.geckoLime }]}>2</Text>
+                <View
+                  style={[
+                    styles.stepRow,
+                    { backgroundColor: colors.surfaceSoft, borderColor: colors.border, borderWidth: 1 },
+                  ]}
+                >
+                  <View
+                    style={[styles.stepBadge, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}
+                  >
+                    <Text style={[styles.stepNum, { color: colors.textPrimary }]}>2</Text>
                   </View>
                   <Text style={[styles.stepText, { color: colors.textSecondary }]}>
                     Spot{' '}
                     <Text style={[styles.bold, { color: colors.textPrimary }]}>
-                      vampire clones
+                      copycat clones
                     </Text>
-                    , whale share, and real exit slippage in 1 second.
+                    , top-10 concentration, and real exit slippage in 1 second.
                   </Text>
                 </View>
 
-                <View style={[styles.stepRow, { backgroundColor: colors.bg }]}>
+                <View
+                  style={[
+                    styles.stepRow,
+                    { backgroundColor: colors.surfaceSoft, borderColor: colors.border, borderWidth: 1 },
+                  ]}
+                >
                   <View
-                    style={[styles.stepBadge, { backgroundColor: colors.lavenderSoft }]}
+                    style={[styles.stepBadge, { backgroundColor: colors.surface, borderColor: colors.border, borderWidth: 1 }]}
                   >
-                    <Text style={[styles.stepNum, { color: colors.lavender }]}>3</Text>
+                    <Text style={[styles.stepNum, { color: colors.textPrimary }]}>3</Text>
                   </View>
                   <Text style={[styles.stepText, { color: colors.textSecondary }]}>
                     Swap in 1 tap via{' '}
@@ -526,16 +525,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  welcomePill: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADIUS.pill,
-  },
-  welcomePillText: {
+  welcomeKicker: {
     fontSize: 10,
     fontWeight: '900',
-    letterSpacing: 0.6,
+    letterSpacing: 0.8,
   },
   welcomeTitle: {
     fontSize: 22,

@@ -11,7 +11,6 @@ import {
 import { fetchSmartWalletPresets, fetchWalletProfile } from '../api/client';
 import { CoinGeckoAttribution } from '../components/CoinGeckoAttribution';
 import {
-  BreathingOrb,
   FadeSlideIn,
   RadarSkeleton,
   ScoreRing,
@@ -165,12 +164,10 @@ export function WalletsScreen({
             ]}
           >
             <View style={styles.topHeader}>
-              <View style={{ flex: 1 }}>
-                <View style={[styles.newPill, { backgroundColor: colors.lavenderSoft }]}>
-                  <Text style={[styles.newPillText, { color: colors.lavender }]}>
-                    COINGECKO SOLANA WALLET API
-                  </Text>
-                </View>
+              <View style={{ flex: 1, gap: 4 }}>
+                <Text style={[styles.kickerText, { color: colors.textMuted }]}>
+                  COINGECKO SOLANA WALLET API
+                </Text>
                 <Text style={[styles.title, { color: colors.textPrimary }]}>
                   Smart Money Tracker
                 </Text>
@@ -178,12 +175,6 @@ export function WalletsScreen({
                   Inspect live SPL holdings, realized PnL, win rate &amp; DEX trades.
                 </Text>
               </View>
-              <BreathingOrb
-                size={56}
-                color={colors.lavender}
-                ringColor={colors.lavenderSoft}
-                mood="happy"
-              />
             </View>
 
             <View style={styles.inputRow}>
@@ -208,7 +199,7 @@ export function WalletsScreen({
               <SpringPressable
                 style={[
                   styles.scanBtn,
-                  { backgroundColor: colors.lavender },
+                  { backgroundColor: colors.tangerine },
                   loading && { opacity: 0.6 },
                 ]}
                 onPress={() => runLookup(addressInput)}
@@ -266,8 +257,8 @@ export function WalletsScreen({
                   style={[
                     styles.myWalletCard,
                     {
-                      backgroundColor: colors.safeBg,
-                      borderColor: isDark ? '#24523E' : '#BEEAD5',
+                      backgroundColor: colors.surface,
+                      borderColor: colors.border,
                     },
                   ]}
                   onPress={() => runLookup(wallet.publicKey)}
@@ -282,8 +273,10 @@ export function WalletsScreen({
                       {wallet.solBalance !== null ? `${wallet.solBalance.toFixed(2)} SOL` : 'Mainnet'}
                     </Text>
                   </View>
-                  <View style={[styles.myWalletCta, { backgroundColor: colors.safe }]}>
-                    <Text style={styles.myWalletCtaText}>View PnL →</Text>
+                  <View style={[styles.myWalletCta, { backgroundColor: colors.surfaceSoft }]}>
+                    <Text style={[styles.myWalletCtaText, { color: colors.textPrimary }]}>
+                      View PnL →
+                    </Text>
                   </View>
                 </SpringPressable>
               </FadeSlideIn>
@@ -352,15 +345,11 @@ export function WalletsScreen({
               <View style={styles.list}>
                 {visibleList.map((item, idx) => {
                   const starred = isSaved(item.address);
-                  const badgePalette =
-                    item.category === 'live'
-                      ? {
-                          bg: colors.tangerineSoft,
-                          fg: isDark ? '#FFA56B' : '#B84E0A',
-                        }
-                      : item.category === 'alpha'
-                        ? { bg: colors.safeBg, fg: colors.safe }
-                        : { bg: colors.lavenderSoft, fg: colors.lavender };
+                  const isProfitTag =
+                    item.category === 'alpha' || item.tag.startsWith('+');
+                  const tagPalette = isProfitTag
+                    ? { bg: colors.safeBg, fg: colors.safe }
+                    : { bg: colors.surfaceSoft, fg: colors.textSecondary };
 
                   return (
                     <FadeSlideIn key={item.address} delay={Math.min(idx * 40, 240)}>
@@ -374,10 +363,14 @@ export function WalletsScreen({
                         <View
                           style={[
                             styles.recAvatar,
-                            { backgroundColor: badgePalette.bg },
+                            {
+                              backgroundColor: colors.surfaceSoft,
+                              borderColor: colors.border,
+                              borderWidth: 1,
+                            },
                           ]}
                         >
-                          <Text style={[styles.recAvatarText, { color: badgePalette.fg }]}>
+                          <Text style={[styles.recAvatarText, { color: colors.textPrimary }]}>
                             {item.label.slice(0, 2).toUpperCase()}
                           </Text>
                         </View>
@@ -393,10 +386,10 @@ export function WalletsScreen({
                             <View
                               style={[
                                 styles.recTagPill,
-                                { backgroundColor: badgePalette.bg },
+                                { backgroundColor: tagPalette.bg },
                               ]}
                             >
-                              <Text style={[styles.recTagText, { color: badgePalette.fg }]}>
+                              <Text style={[styles.recTagText, { color: tagPalette.fg }]}>
                                 {item.tag}
                               </Text>
                             </View>
@@ -501,8 +494,8 @@ export function WalletsScreen({
               >
                 <View style={styles.heroTop}>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <View style={[styles.archPill, { backgroundColor: colors.lavenderSoft }]}>
-                      <Text style={[styles.archText, { color: colors.lavender }]}>
+                    <View style={[styles.archPill, { backgroundColor: colors.surfaceSoft }]}>
+                      <Text style={[styles.archText, { color: colors.textSecondary }]}>
                         {profile.archetype.toUpperCase()}
                       </Text>
                     </View>
@@ -521,12 +514,17 @@ export function WalletsScreen({
                   <View style={styles.ringWrap}>
                     <ScoreRing
                       score={profile.smartScore}
-                      color={colors.lavender}
-                      trackColor={colors.lavenderSoft}
+                      color={profile.smartScore >= 70 ? colors.safe : colors.tangerine}
+                      trackColor={colors.surfaceSoft}
                       size={74}
                     />
                     <View style={styles.ringCenter}>
-                      <Text style={[styles.ringScore, { color: colors.lavender }]}>
+                      <Text
+                        style={[
+                          styles.ringScore,
+                          { color: profile.smartScore >= 70 ? colors.safe : colors.tangerine },
+                        ]}
+                      >
                         {profile.smartScore}
                       </Text>
                       <Text style={[styles.ringCap, { color: colors.textMuted }]}>smart</Text>
@@ -535,8 +533,13 @@ export function WalletsScreen({
                 </View>
 
                 <View style={styles.pnlRow}>
-                  <View style={[styles.pnlTile, { backgroundColor: pnlBg }]}>
-                    <Text style={[styles.pnlLabel, { color: colors.textSecondary }]}>
+                  <View
+                    style={[
+                      styles.pnlTile,
+                      { backgroundColor: colors.surfaceSoft, borderColor: colors.border, borderWidth: 1 },
+                    ]}
+                  >
+                    <Text style={[styles.pnlLabel, { color: colors.textMuted }]}>
                       Realized PnL
                     </Text>
                     <Text style={[styles.pnlVal, { color: pnlColor }]}>
@@ -544,17 +547,39 @@ export function WalletsScreen({
                     </Text>
                   </View>
 
-                  <View style={[styles.pnlTile, { backgroundColor: colors.skySoft }]}>
-                    <Text style={[styles.pnlLabel, { color: colors.textSecondary }]}>
+                  <View
+                    style={[
+                      styles.pnlTile,
+                      { backgroundColor: colors.surfaceSoft, borderColor: colors.border, borderWidth: 1 },
+                    ]}
+                  >
+                    <Text style={[styles.pnlLabel, { color: colors.textMuted }]}>
                       Unrealized
                     </Text>
-                    <Text style={[styles.pnlVal, { color: colors.textPrimary }]}>
+                    <Text
+                      style={[
+                        styles.pnlVal,
+                        {
+                          color:
+                            profile.unrealizedPnlUsd > 0
+                              ? colors.safe
+                              : profile.unrealizedPnlUsd < 0
+                                ? colors.danger
+                                : colors.textPrimary,
+                        },
+                      ]}
+                    >
                       {fmtSignedUsd(profile.unrealizedPnlUsd)}
                     </Text>
                   </View>
 
-                  <View style={[styles.pnlTile, { backgroundColor: colors.sunSoft }]}>
-                    <Text style={[styles.pnlLabel, { color: colors.textSecondary }]}>
+                  <View
+                    style={[
+                      styles.pnlTile,
+                      { backgroundColor: colors.surfaceSoft, borderColor: colors.border, borderWidth: 1 },
+                    ]}
+                  >
+                    <Text style={[styles.pnlLabel, { color: colors.textMuted }]}>
                       Win Rate
                     </Text>
                     <Text style={[styles.pnlVal, { color: colors.textPrimary }]}>
@@ -825,17 +850,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  newPill: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: RADIUS.pill,
-    marginBottom: 4,
-  },
-  newPillText: {
-    fontSize: 9,
-    fontWeight: '900',
-    letterSpacing: 0.6,
+  kickerText: {
+    fontSize: 10,
+    fontWeight: '800',
+    letterSpacing: 0.8,
   },
   title: {
     fontSize: 22,
@@ -905,9 +923,8 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.pill,
   },
   myWalletCtaText: {
-    color: '#FFFFFF',
     fontSize: 12,
-    fontWeight: '900',
+    fontWeight: '800',
   },
   filterRow: {
     gap: 8,

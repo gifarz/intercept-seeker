@@ -34,12 +34,12 @@ export function LaunchSplash({ onFinish }: Props) {
         ? {
             headline: 'GM, Builder',
             mantra: 'Breathe first. Check exit depth, then swap.',
-            orbColor: colors.sun,
+            orbColor: colors.tangerine,
           }
         : {
             headline: 'GN, Trenches',
             mantra: 'Late-night Solana moves deserve calm clarity.',
-            orbColor: colors.lavender,
+            orbColor: colors.tangerine,
           };
 
   const containerOpacity = useRef(new Animated.Value(1)).current;

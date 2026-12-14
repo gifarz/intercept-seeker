@@ -20,7 +20,25 @@ const DEFAULT_WORKER_URL = 'https://intercept-api.gifar-portfolio.workers.dev';
 const ACTIVE_API_BASE = API_BASE_URL || DEFAULT_WORKER_URL;
 
 const PUBLIC_GECKO_ONCHAIN = 'https://api.geckoterminal.com/api/v2';
-const JUPITER_LITE_API = 'https://lite-api.jup.ag/swap/v1';
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs = 12_000
+): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof Error && err.name === 'AbortError') {
+      throw new Error('Request timed out. Check your connection and try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 function toNum(v: unknown, fallback = 0): number {
   if (typeof v === 'number' && Number.isFinite(v)) return v;
@@ -409,60 +427,66 @@ export async function fetchSwapTransaction(params: {
   amountLamports: string;
   userPublicKey: string;
   slippageBps?: number;
+  onStep?: (step: 'quoting' | 'building') => void;
 }): Promise<{ swapTransaction: string; outAmount: string; priceImpactPct: string }> {
-  const slippageBps = params.slippageBps ?? 150;
+  const slippageBps = params.slippageBps ?? 200;
 
-  if (API_BASE_URL) {
-    const qRes = await fetch(
-      `${API_BASE_URL}/api/swap/quote?inputMint=${params.inputMint}&outputMint=${params.outputMint}&amount=${params.amountLamports}&slippageBps=${slippageBps}`
-    );
-    const qJson = (await qRes.json()) as { quote?: any; error?: string };
-    if (!qRes.ok || !qJson.quote) throw new Error(qJson.error || 'Quote failed');
+  params.onStep?.('quoting');
+  const qRes = await fetchWithTimeout(
+    `${ACTIVE_API_BASE}/api/swap/quote?inputMint=${params.inputMint}&outputMint=${params.outputMint}&amount=${params.amountLamports}&slippageBps=${slippageBps}`,
+    {},
+    12_000
+  );
+  const qJson = (await qRes.json()) as { quote?: any; error?: string };
+  if (!qRes.ok || !qJson.quote) throw new Error(qJson.error || 'Quote failed');
 
-    const txRes = await fetch(`${API_BASE_URL}/api/swap/tx`, {
+  params.onStep?.('building');
+  const txRes = await fetchWithTimeout(
+    `${ACTIVE_API_BASE}/api/swap/tx`,
+    {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         quoteResponse: qJson.quote,
         userPublicKey: params.userPublicKey,
       }),
-    });
-    const txJson = (await txRes.json()) as { swapTransaction?: string; error?: string };
-    if (!txRes.ok || !txJson.swapTransaction) {
-      throw new Error(txJson.error || 'Swap transaction build failed');
-    }
-    return {
-      swapTransaction: txJson.swapTransaction,
-      outAmount: String(qJson.quote.outAmount ?? '0'),
-      priceImpactPct: String(qJson.quote.priceImpactPct ?? '0'),
-    };
-  }
-
-  // Direct Jupiter Lite Swap API fallback
-  const qRes = await fetch(
-    `${JUPITER_LITE_API}/quote?inputMint=${params.inputMint}&outputMint=${params.outputMint}&amount=${params.amountLamports}&slippageBps=${slippageBps}`
+    },
+    12_000
   );
-  if (!qRes.ok) throw new Error(`Jupiter quote failed (${qRes.status})`);
-  const quote = (await qRes.json()) as any;
-
-  const txRes = await fetch(`${JUPITER_LITE_API}/swap`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({
-      quoteResponse: quote,
-      userPublicKey: params.userPublicKey,
-      wrapAndUnwrapSol: true,
-      dynamicComputeUnitLimit: true,
-      prioritizationFeeLamports: 'auto',
-    }),
-  });
-  if (!txRes.ok) throw new Error(`Jupiter swap build failed (${txRes.status})`);
-  const txJson = (await txRes.json()) as { swapTransaction: string };
-
+  const txJson = (await txRes.json()) as { swapTransaction?: string; error?: string };
+  if (!txRes.ok || !txJson.swapTransaction) {
+    throw new Error(txJson.error || 'Swap transaction build failed');
+  }
   return {
     swapTransaction: txJson.swapTransaction,
-    outAmount: String(quote.outAmount ?? '0'),
-    priceImpactPct: String(quote.priceImpactPct ?? '0'),
+    outAmount: String(qJson.quote.outAmount ?? '0'),
+    priceImpactPct: String(qJson.quote.priceImpactPct ?? '0'),
+  };
+}
+
+export async function broadcastSignedSwapTx(
+  signedTransactionBase64: string
+): Promise<{ signature: string; rpcUsed?: string }> {
+  const res = await fetchWithTimeout(
+    `${ACTIVE_API_BASE}/api/swap/send`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ signedTransaction: signedTransactionBase64 }),
+    },
+    15_000
+  );
+  const data = (await res.json()) as {
+    signature?: string;
+    rpcUsed?: string;
+    error?: string;
+  };
+  if (!res.ok || !data.signature) {
+    throw new Error(data.error || `Transaction broadcast failed (${res.status})`);
+  }
+  return {
+    signature: data.signature,
+    rpcUsed: data.rpcUsed,
   };
 }
 

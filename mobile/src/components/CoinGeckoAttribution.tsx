@@ -32,7 +32,7 @@ interface Props {
 }
 
 export function CoinGeckoAttribution({ apiMode, compact = false }: Props) {
-  const { colors, isDark } = useTheme();
+  const { colors } = useTheme();
 
   const modeLabel =
     apiMode === 'coingecko-analyst'
@@ -47,23 +47,23 @@ export function CoinGeckoAttribution({ apiMode, compact = false }: Props) {
         styles.container,
         compact && styles.compact,
         {
-          backgroundColor: colors.geckoSoft,
-          borderColor: isDark ? '#2B4423' : '#D2EBC4',
+          backgroundColor: colors.surface,
+          borderColor: colors.border,
         },
       ]}
     >
-      <Text style={[styles.prefix, { color: isDark ? '#A6D98B' : '#466D26' }]}>
-        Data by
-      </Text>
+      <Text style={[styles.prefix, { color: colors.textMuted }]}>Data by</Text>
       <View style={styles.brandGroup}>
-        <CoinGeckoMark size={compact ? 17 : 19} />
-        <Text style={[styles.label, { color: isDark ? '#C7F0AA' : '#2B5B0E' }]}>
+        <CoinGeckoMark size={compact ? 16 : 18} />
+        <Text style={[styles.label, { color: colors.textPrimary }]}>
           CoinGecko API
         </Text>
       </View>
       {apiMode ? (
-        <View style={[styles.badge, { backgroundColor: colors.surface }]}>
-          <Text style={[styles.badgeText, { color: colors.geckoLime }]}>{modeLabel}</Text>
+        <View style={[styles.badge, { backgroundColor: colors.surfaceSoft }]}>
+          <Text style={[styles.badgeText, { color: colors.textSecondary }]}>
+            {modeLabel}
+          </Text>
         </View>
       ) : null}
     </View>

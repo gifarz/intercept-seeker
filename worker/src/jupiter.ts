@@ -18,6 +18,7 @@ export async function getJupiterQuote(params: JupiterQuoteParams): Promise<Recor
 
   const res = await fetch(`${JUPITER_LITE_API}/quote?${qs.toString()}`, {
     headers: { accept: 'application/json' },
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (!res.ok) {
@@ -43,8 +44,14 @@ export async function buildJupiterSwapTx(params: {
       userPublicKey: params.userPublicKey,
       wrapAndUnwrapSol: true,
       dynamicComputeUnitLimit: true,
-      prioritizationFeeLamports: 'auto',
+      prioritizationFeeLamports: {
+        priorityLevelWithMaxLamports: {
+          maxLamports: 300_000,
+          priorityLevel: 'high',
+        },
+      },
     }),
+    signal: AbortSignal.timeout(10_000),
   });
 
   if (!res.ok) {
@@ -53,4 +60,97 @@ export async function buildJupiterSwapTx(params: {
   }
 
   return (await res.json()) as { swapTransaction: string; lastValidBlockHeight: number };
+}
+
+function classifyRpcLabel(rpcUrl: string): string {
+  const lower = rpcUrl.toLowerCase();
+  if (lower.includes('helius')) return 'helius';
+  if (lower.includes('mainnet-beta.solana.com')) return 'mainnet-public';
+  return 'custom-rpc';
+}
+
+function extractRpcErrorMessage(rpcError: { code?: number; message?: string; data?: any }): string {
+  const rawMsg = rpcError.message || 'Transaction rejected by Solana RPC';
+  const logs: string[] = Array.isArray(rpcError.data?.logs) ? rpcError.data.logs : [];
+  const joinedLogs = logs.join(' ').toLowerCase();
+
+  if (joinedLogs.includes('insufficient lamports') || rawMsg.toLowerCase().includes('insufficient')) {
+    return 'Insufficient SOL to cover swap amount, token account rent (~0.002 SOL), and network fee.';
+  }
+  if (joinedLogs.includes('slippage') || joinedLogs.includes('0x1771') || joinedLogs.includes('6001')) {
+    return 'Price moved beyond slippage tolerance. Retry with a fresh quote.';
+  }
+  if (rawMsg.toLowerCase().includes('blockhash not found')) {
+    return 'Transaction blockhash expired before landing. Please try again.';
+  }
+  return rawMsg;
+}
+
+export async function sendSignedSolanaTransaction(
+  signedTxBase64: string,
+  primaryRpcUrl?: string
+): Promise<{ signature: string; rpcUsed: string }> {
+  const endpoints = Array.from(
+    new Set(
+      [primaryRpcUrl?.trim(), 'https://api.mainnet-beta.solana.com'].filter(
+        (v): v is string => Boolean(v && v.startsWith('http'))
+      )
+    )
+  );
+
+  let lastTransientError = 'Solana RPC failed to accept transaction';
+
+  for (const rpcUrl of endpoints) {
+    const label = classifyRpcLabel(rpcUrl);
+    let res: Response;
+    try {
+      res = await fetch(rpcUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'sendTransaction',
+          params: [
+            signedTxBase64,
+            {
+              encoding: 'base64',
+              skipPreflight: false,
+              preflightCommitment: 'confirmed',
+              maxRetries: 3,
+            },
+          ],
+        }),
+        signal: AbortSignal.timeout(12_000),
+      });
+    } catch (err) {
+      lastTransientError =
+        err instanceof Error ? `RPC timeout/network error (${label}): ${err.message}` : lastTransientError;
+      continue;
+    }
+
+    if (!res.ok) {
+      // Retry fallback RPC on rate-limit or upstream 5xx
+      lastTransientError = `Solana RPC HTTP ${res.status} (${label})`;
+      continue;
+    }
+
+    const json = (await res.json()) as {
+      result?: string;
+      error?: { code?: number; message?: string; data?: any };
+    };
+
+    if (json.error) {
+      // Do not retry deterministic simulation / balance / slippage failures on fallback RPCs
+      throw new Error(extractRpcErrorMessage(json.error));
+    }
+
+    if (typeof json.result === 'string' && json.result.length > 20) {
+      return { signature: json.result, rpcUsed: label };
+    }
+
+    lastTransientError = `Unexpected RPC response from ${label}`;
+  }
+
+  throw new Error(lastTransientError);
 }

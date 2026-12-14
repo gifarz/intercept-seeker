@@ -1,5 +1,5 @@
 import { CoinGeckoOnchainClient } from './coingecko';
-import { buildJupiterSwapTx, getJupiterQuote } from './jupiter';
+import { buildJupiterSwapTx, getJupiterQuote, sendSignedSolanaTransaction } from './jupiter';
 import { parseSharedInput } from './parser';
 import { ATTRIBUTION_TEXT, buildTriageReport } from './triage';
 import type {
@@ -125,6 +125,7 @@ export default {
           ok: true,
           service: 'intercept-api',
           apiMode: client.apiMode,
+          customRpcConfigured: Boolean(env.SOLANA_RPC_URL),
           attribution: ATTRIBUTION_TEXT,
           timestamp: new Date().toISOString(),
         });
@@ -217,6 +218,31 @@ export default {
           userPublicKey: body.userPublicKey,
         });
         return jsonResponse(tx);
+      }
+
+      // POST /api/swap/send
+      if (url.pathname === '/api/swap/send' && request.method === 'POST') {
+        let body: { signedTransaction?: string };
+        try {
+          body = (await request.json()) as { signedTransaction?: string };
+        } catch {
+          return jsonResponse({ error: 'Invalid JSON body.' }, 400);
+        }
+        const signedTransaction = body.signedTransaction?.trim();
+        if (!signedTransaction) {
+          return jsonResponse({ error: 'signedTransaction (base64) is required.' }, 400);
+        }
+        try {
+          const sent = await sendSignedSolanaTransaction(signedTransaction, env.SOLANA_RPC_URL);
+          return jsonResponse({
+            signature: sent.signature,
+            rpcUsed: sent.rpcUsed,
+            explorerUrl: `https://solscan.io/tx/${sent.signature}`,
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Transaction broadcast failed';
+          return jsonResponse({ error: message }, 502);
+        }
       }
 
       // GET /api/wallet/sol-balance?address=<solana_wallet_address>
