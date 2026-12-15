@@ -464,10 +464,10 @@ export class CoinGeckoOnchainClient {
         }
       }
 
-      const candidates = Array.from(uniqueCandidates.values()).slice(0, 8);
+      const candidates = Array.from(uniqueCandidates.values()).slice(0, 12);
 
-      // Verify candidate wallets against CoinGecko Solana Wallet PnL API so
-      // recommended live wallets are genuine profitable Smart Money traders
+      // Verify candidate wallets against CoinGecko Solana Wallet PnL API and filter out
+      // MEV/arbitrage bots & DEX routers whose transfer/flash-arb activity skews realized PnL
       if (this.cfg.apiMode === 'coingecko-analyst') {
         const verified = await Promise.all(
           candidates.map(async (c) => {
@@ -476,12 +476,22 @@ export class CoinGeckoOnchainClient {
                 data?: {
                   attributes?: {
                     total_realized_pnl_usd?: string | number;
+                    total_unrealized_pnl_usd?: string | number;
+                    total_tokens?: number;
                   };
                 };
               }>(`/wallets/${encodeURIComponent(c.address)}/pnl?networks=solana`, 60);
 
-              const realizedPnl = toNum(pnlRes.data?.attributes?.total_realized_pnl_usd);
-              if (realizedPnl < 1_000) return null;
+              const attrs = pnlRes.data?.attributes;
+              const realizedPnl = toNum(attrs?.total_realized_pnl_usd);
+              const unrealizedPnl = toNum(attrs?.total_unrealized_pnl_usd);
+              const totalTokens = toNum(attrs?.total_tokens);
+
+              // Exclude MEV/arb bots (>2,500 tokens traded or >$5M cost-basis outlier)
+              // and wallets whose net PnL (realized + unrealized) is not positive
+              if (totalTokens > 2_500) return null;
+              if (realizedPnl < 1_000 || realizedPnl > 5_000_000) return null;
+              if (realizedPnl + unrealizedPnl <= 0) return null;
 
               const pnlTag =
                 realizedPnl >= 1_000_000
@@ -764,8 +774,11 @@ export class CoinGeckoOnchainClient {
 
     smartScore = Math.max(10, Math.min(99, Math.round(smartScore)));
 
-    const archetype =
-      realizedPnlUsd >= 50_000 && totalValueUsd >= 100_000
+    const isLikelyMevBot = totalTokensTraded >= 5_000 || realizedPnlUsd > 50_000_000;
+
+    const archetype = isLikelyMevBot
+      ? 'MEV / Arb Bot'
+      : realizedPnlUsd >= 50_000 && totalValueUsd >= 100_000
         ? 'Smart Whale'
         : realizedPnlUsd >= 10_000
           ? 'Alpha Trader'
